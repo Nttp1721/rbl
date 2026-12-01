@@ -8,7 +8,7 @@
     2) file MeizuLibrary.lua nằm trong thư mục workspace của executor
     3) tải từ URL: đổi LIB_URL ngay dưới đây
 ]]
-local LIB_URL = "https://raw.githubusercontent.com/nttp1721/rbl/lib.lua"
+local LIB_URL = "https://raw.githubusercontent.com/Nttp1721/rbl/refs/heads/main/lib.lua"
 
 local function LoadLibrary()
     local genv = getgenv and getgenv()
