@@ -1,4 +1,4 @@
--- Thanh bên dạng rail (icon-only <-> mở rộng): thiết kế theo Lucian UX/UI Prompt #040 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#040
+
 --[[
     ███╗   ███╗███████╗██╗███████╗██╗   ██╗
     ████╗ ████║██╔════╝██║██╔════╝╚██╗ ██╔╝
@@ -128,10 +128,15 @@ local TOGGLE_BUTTON_DOCK        = false
 local GLASS_SURFACE_ALPHA       = 0.16                         -- độ trong thêm của cửa sổ khi bật "Cửa sổ kính mờ"
 local DEFAULT_BLUR_SIZE         = 14                           -- độ mờ nền game mặc định
 local AUTO_CONFIG_NAME          = "_auto"                      -- file cấu hình tự lưu / tự tải
+local CORNER_PRESETS = {
+    Sharp   = {XS = 2, SM = 4, MD = 6,  LG = 10, XL = 14},
+    Default = {XS = 6, SM = 8, MD = 10, LG = 16, XL = 24},
+    Round   = {XS = 8, SM = 10, MD = 14, LG = 20, XL = 30},
+}
 --// ====================================================
 
 local MeizuLibrary = {
-    Version       = "3.2",
+    Version       = "3.3",
     Flags         = {},
     Theme         = "Dark",
     Accent        = DEFAULT_ACCENT,
@@ -143,12 +148,27 @@ local MeizuLibrary = {
     UIScale       = 1,
     PersistUI     = true,
     PerfMode      = false,          -- chế độ tiết kiệm (giảm hiệu ứng)
+    AnimSpeed     = 1,              -- tốc độ hoạt ảnh (0.5x -> 2.0x)
+    GradientBorders = true,         -- viền gradient theo màu nhấn (kiểu NightZ)
+    CinematicBg   = true,           -- nền điện ảnh (aurora glow + bevel + watermark chìm)
+    CinematicSweep = true,          -- vệt sáng quét sang trọng khi mở UI / chuyển tab
+    AmbientParticles = true,        -- hạt sáng bokeh bay nhẹ trong nền
+    BackdropIntensity = 0.65,       -- cường độ ánh sáng nền (0.2 -> 1.0)
+    CornerPreset  = "Default",      -- Sharp | Default | Round
     GlassWindow   = false,          -- cửa sổ kính mờ (trong suốt nhẹ)
+    GlassSurfaceAlpha = GLASS_SURFACE_ALPHA,
     BlurEnabled   = false,          -- làm mờ nền game khi UI mở
     BlurSize      = DEFAULT_BLUR_SIZE,
     AutoSave      = false,          -- tự lưu cấu hình khi có thay đổi
     AutoLoad      = false,          -- tự tải cấu hình đã lưu khi mở UI
     WatermarkOn   = false,          -- hiện FPS / Ping / giờ
+    ToggleStyle   = TOGGLE_BUTTON_STYLE,       -- LiquidGlass | Classic | Minimal
+    GlassTint     = TOGGLE_BUTTON_GLASS_TINT,
+    GlassAlpha    = TOGGLE_BUTTON_GLASS_ALPHA,
+    ToggleSnap    = TOGGLE_BUTTON_SNAP,
+    ToggleDock    = TOGGLE_BUTTON_DOCK,
+    NotifPosition = "TopRight",     -- TopRight | BottomRight | TopLeft | BottomLeft
+    NotifDuration = 5,
     CollapsedSections = {},         -- ["Tab/Section"] = true | false
     Icons         = {settings = SETTINGS_TAB_ICON},   -- Library.Icons["tên"] = "rbxassetid://..."
     _FlagElems    = {},
@@ -165,6 +185,8 @@ local MeizuLibrary = {
     _LocEntries   = {},          -- giữ lại cho tương thích bản cũ (không còn dùng)
     _SurfaceObjs  = {},
     _StrokeObjs   = {},
+    _RadiusObjs   = {},
+    _GradStrokeObjs = {},
     _PerfHooks    = {},
     _WindowOpen   = false,
     _LastBind     = 0,
@@ -426,9 +448,11 @@ end
 
 local function Tween(obj, time, props, style, dir)
     if not obj then return nil end
+    local spd = MeizuLibrary.PerfMode and 0 or (MeizuLibrary.AnimSpeed or 1)
+    local dur = (spd <= 0) and 0.001 or math.max((time or 0.25) / spd, 0.001)
     local ok, tw = pcall(function()
         local t = TweenService:Create(obj,
-            TweenInfo.new(time or 0.25, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out),
+            TweenInfo.new(dur, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out),
             props)
         t:Play()
         return t
@@ -569,7 +593,40 @@ MeizuLibrary.Themes = {
         Input = Color3.fromRGB(22, 22, 30), Dropdown = Color3.fromRGB(22, 22, 30), ToggleOff = Color3.fromRGB(59, 66, 97),
         Overlay = Color3.fromRGB(8, 8, 14), Notification = Color3.fromRGB(36, 40, 59),
     },
+    -- v3.3: NightZ / Crimson / Cyber themes
+    NightZ = {
+        Window = Color3.fromRGB(11, 11, 14), Sidebar = Color3.fromRGB(6, 6, 8), Tab = Color3.fromRGB(22, 22, 27),
+        Element = Color3.fromRGB(17, 17, 21), Stroke = Color3.fromRGB(48, 32, 35), Track = Color3.fromRGB(38, 38, 46),
+        Text = Color3.fromRGB(250, 250, 252), SubText = Color3.fromRGB(165, 165, 174), Placeholder = Color3.fromRGB(108, 108, 118),
+        Input = Color3.fromRGB(13, 13, 17), Dropdown = Color3.fromRGB(15, 15, 19), ToggleOff = Color3.fromRGB(48, 48, 56),
+        Overlay = Color3.fromRGB(4, 4, 5), Notification = Color3.fromRGB(18, 18, 22),
+    },
+    Crimson = {
+        Window = Color3.fromRGB(24, 14, 17), Sidebar = Color3.fromRGB(16, 9, 11), Tab = Color3.fromRGB(38, 21, 25),
+        Element = Color3.fromRGB(32, 18, 22), Stroke = Color3.fromRGB(72, 36, 44), Track = Color3.fromRGB(58, 30, 36),
+        Text = Color3.fromRGB(248, 240, 242), SubText = Color3.fromRGB(184, 150, 158), Placeholder = Color3.fromRGB(132, 102, 110),
+        Input = Color3.fromRGB(19, 11, 13), Dropdown = Color3.fromRGB(21, 12, 15), ToggleOff = Color3.fromRGB(68, 38, 45),
+        Overlay = Color3.fromRGB(8, 4, 5), Notification = Color3.fromRGB(32, 18, 22),
+    },
+    Cyber = {
+        Window = Color3.fromRGB(13, 15, 28), Sidebar = Color3.fromRGB(9, 10, 20), Tab = Color3.fromRGB(22, 26, 48),
+        Element = Color3.fromRGB(18, 21, 39), Stroke = Color3.fromRGB(42, 52, 92), Track = Color3.fromRGB(36, 44, 78),
+        Text = Color3.fromRGB(236, 244, 255), SubText = Color3.fromRGB(142, 162, 205), Placeholder = Color3.fromRGB(96, 114, 152),
+        Input = Color3.fromRGB(10, 12, 23), Dropdown = Color3.fromRGB(12, 14, 26), ToggleOff = Color3.fromRGB(44, 54, 92),
+        Overlay = Color3.fromRGB(5, 6, 12), Notification = Color3.fromRGB(18, 21, 39),
+    },
 }
+
+MeizuLibrary.AccentPresets = {
+    ["Azure"]      = Color3.fromRGB(10, 132, 255),
+    ["NightZ Red"] = Color3.fromRGB(235, 40, 40),
+    ["Emerald"]    = Color3.fromRGB(46, 204, 113),
+    ["Violet"]     = Color3.fromRGB(138, 92, 246),
+    ["Gold"]       = Color3.fromRGB(245, 180, 45),
+    ["Rose"]       = Color3.fromRGB(244, 63, 94),
+    ["Cyan"]       = Color3.fromRGB(34, 211, 238),
+}
+MeizuLibrary.AccentPresetOrder = {"Azure", "NightZ Red", "Emerald", "Violet", "Gold", "Rose", "Cyan"}
 
 local function T(key)
     local theme = MeizuLibrary.Themes[MeizuLibrary.Theme]
@@ -787,6 +844,27 @@ MeizuLibrary.LanguageMap = {
         pt = "Biblioteca de interface moderna — Design de NTTP1721.\nObrigado por usar!",
         id = "Library UI modern — Didesain oleh NTTP1721.\nTerima kasih telah menggunakannya!",
         ru = "Современная UI-библиотека — дизайн NTTP1721.\nСпасибо, что пользуетесь!"},
+    -- v3.3
+    ["Accent Preset"]       = {vi = "Màu nhấn nhanh",           en = "Accent Preset", es = "Acento predefinido", pt = "Predefinição de cor", id = "Preset aksen", ru = "Пресет акцента"},
+    ["Animation Speed"]     = {vi = "Tốc độ hiệu ứng",          en = "Animation Speed", es = "Velocidad de animación", pt = "Velocidade da animação", id = "Kecepatan animasi", ru = "Скорость анимации"},
+    ["Gradient Borders"]    = {vi = "Viền chuyển sắc (Glow)",   en = "Gradient Borders", es = "Bordes degradados", pt = "Bordas gradientes", id = "Batas gradien", ru = "Градиентные рамки"},
+    ["Accent glow gradient on borders"] = {vi = "Viền sáng chuyển sắc theo màu nhấn (kiểu NightZ)", en = "Accent glow gradient on borders", es = "Degradado de brillo en los bordes", pt = "Brilho gradiente nas bordas", id = "Kilau gradien pada tepi", ru = "Градиентное свечение рамок"},
+    ["Corner Style"]        = {vi = "Độ bo góc",                en = "Corner Style", es = "Estilo de esquinas", pt = "Estilo dos cantos", id = "Gaya sudut", ru = "Скругление углов"},
+    ["Glass Opacity"]       = {vi = "Độ trong cửa sổ kính",     en = "Glass Opacity", es = "Opacidad del cristal", pt = "Opacidade do vidro", id = "Opasitas kaca", ru = "Прозрачность стекла"},
+    ["Toggle Button"]       = {vi = "Nút nổi bật/tắt",          en = "Toggle Button", es = "Botón flotante", pt = "Botão flutuante", id = "Tombol melayang", ru = "Плавающая кнопка"},
+    ["Button Style"]        = {vi = "Kiểu nút nổi",             en = "Button Style", es = "Estilo del botón", pt = "Estilo do botão", id = "Gaya tombol", ru = "Стиль кнопки"},
+    ["Glass Tint"]          = {vi = "Màu nền kính",             en = "Glass Tint", es = "Tinte del cristal", pt = "Cor do vidro", id = "Warna kaca", ru = "Оттенок стекла"},
+    ["Button Glass Opacity"] = {vi = "Độ trong nút kính",       en = "Button Glass Opacity", es = "Opacidad del botón", pt = "Opacidade do botão", id = "Opasitas tombol", ru = "Прозрачность кнопки"},
+    ["Snap to Edge"]        = {vi = "Hít vào mép màn hình",     en = "Snap to Edge", es = "Ajustar al borde", pt = "Encaixar na borda", id = "Tempel ke tepi", ru = "Прилипание к краю"},
+    ["Auto-Dock"]           = {vi = "Tự thu gọn khi rảnh",      en = "Auto-Dock", es = "Ocultar parcialmente", pt = "Recolher ao lado", id = "Sembunyikan sebagian", ru = "Авто-скрытие у края"},
+    ["Notification Position"] = {vi = "Vị trí thông báo",       en = "Notification Position", es = "Posición de avisos", pt = "Posição das notificações", id = "Posisi notifikasi", ru = "Позиция уведомлений"},
+    ["Notification Duration"] = {vi = "Thời gian thông báo",    en = "Notification Duration", es = "Duración de avisos", pt = "Duração dos avisos", id = "Durasi notifikasi", ru = "Длительность уведомлений"},
+    -- v3.4 Cinema
+    ["Cinematic Backdrop"]  = {vi = "Nền điện ảnh (Aurora)",    en = "Cinematic Backdrop", es = "Fondo cinematográfico", pt = "Fundo cinematográfico", id = "Latar sinematik", ru = "Кинематографичный фон"},
+    ["Aurora glow, top bevel and luxury watermark"] = {vi = "Ánh sáng aurora, viền sáng trên và watermark chìm sang trọng", en = "Aurora glow, top bevel and luxury watermark", es = "Brillo aurora, bisel superior y marca de agua", pt = "Brilho aurora, borda superior e marca d'água", id = "Kilau aurora, bevel atas, dan watermark mewah", ru = "Свечение авроры, блик и водяной знак"},
+    ["Light Sweep Effect"]  = {vi = "Hiệu ứng vệt sáng quét",   en = "Light Sweep Effect", es = "Efecto de destello", pt = "Efeito de brilho", id = "Efek sapuan cahaya", ru = "Эффект светового блика"},
+    ["Ambient Particles"]   = {vi = "Hạt sáng lơ lửng",         en = "Ambient Particles", es = "Partículas ambientales", pt = "Partículas ambientais", id = "Partikel ambien", ru = "Парящие частицы"},
+    ["Backdrop Intensity"]  = {vi = "Cường độ ánh sáng nền",    en = "Backdrop Intensity", es = "Intensidad del fondo", pt = "Intensidade do fundo", id = "Intensitas latar", ru = "Интенсивность фона"},
 }
 
 function MeizuLibrary:_Translate(key)
@@ -967,7 +1045,55 @@ end
 -- Chỉ đăng ký những object KHÔNG tự chạy hoạt ảnh BackgroundTransparency.
 local function ApplySurface(e)
     local base = e.Base
-    e.Object.BackgroundTransparency = MeizuLibrary.GlassWindow and math.min(1, base + GLASS_SURFACE_ALPHA) or base
+    local alpha = MeizuLibrary.GlassSurfaceAlpha or GLASS_SURFACE_ALPHA
+    e.Object.BackgroundTransparency = MeizuLibrary.GlassWindow and math.min(1, base + alpha) or base
+end
+
+-- Đăng ký bo góc để người dùng đổi CornerPreset (Sharp / Default / Round) trực tiếp
+local function RegisterRadius(corner, tier)
+    if not corner then return corner end
+    table.insert(MeizuLibrary._RadiusObjs, {Object = corner, Tier = tier})
+    corner.CornerRadius = UDim.new(0, R[tier] or R.MD)
+    return corner
+end
+
+local function ApplyCornerPreset(presetName)
+    local p = CORNER_PRESETS[presetName] or CORNER_PRESETS.Default
+    for k, v in pairs(p) do R[k] = v end
+    PruneList(MeizuLibrary._RadiusObjs)
+    for _, e in ipairs(MeizuLibrary._RadiusObjs) do
+        e.Object.CornerRadius = UDim.new(0, R[e.Tier] or R.MD)
+    end
+end
+
+-- Viền gradient kiểu NightZ (từ Accent sang Stroke) — bật/tắt được trong Cài đặt
+local function RefreshGradStroke(e)
+    local stroke = e.Object
+    if not stroke or not stroke.Parent then return end
+    local grad = e.Grad
+    if MeizuLibrary.GradientBorders and not MeizuLibrary.PerfMode then
+        stroke.Color = Color3.new(1, 1, 1)
+        if not grad then
+            grad = New("UIGradient", {Rotation = e.Rotation or 35, Parent = stroke})
+            e.Grad = grad
+        end
+        grad.Enabled = true
+        grad.Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, MeizuLibrary.Accent),
+            ColorSequenceKeypoint.new(0.55, T(e.Key or "Stroke")),
+            ColorSequenceKeypoint.new(1, T(e.Key or "Stroke")),
+        })
+    else
+        if grad then grad.Enabled = false end
+        stroke.Color = T(e.Key or "Stroke")
+    end
+end
+
+local function AttachGradStroke(stroke, baseKey, rotation)
+    local e = {Object = stroke, Key = baseKey or "Stroke", Rotation = rotation or 35}
+    table.insert(MeizuLibrary._GradStrokeObjs, e)
+    RefreshGradStroke(e)
+    return stroke
 end
 
 -- Ngân sách UIStroke (Roblox khuyến nghị < 300 trên màn hình): viền của thẻ element được đăng ký để Chế độ tiết kiệm tắt hàng loạt
@@ -1538,6 +1664,26 @@ local NOTIF_KIND_COLORS = {
     error   = Color3.fromRGB(255, 95, 95),
 }
 
+local NOTIF_POS_MAP = {
+    TopRight    = {Anchor = Vector2.new(1, 0), Pos = UDim2.new(1, -16, 0, 16),  H = Enum.HorizontalAlignment.Right, V = Enum.VerticalAlignment.Top,    SlideX = 1.15},
+    BottomRight = {Anchor = Vector2.new(1, 1), Pos = UDim2.new(1, -16, 1, -16), H = Enum.HorizontalAlignment.Right, V = Enum.VerticalAlignment.Bottom, SlideX = 1.15},
+    TopLeft     = {Anchor = Vector2.new(0, 0), Pos = UDim2.new(0, 16, 0, 16),   H = Enum.HorizontalAlignment.Left,  V = Enum.VerticalAlignment.Top,    SlideX = -1.15},
+    BottomLeft  = {Anchor = Vector2.new(0, 1), Pos = UDim2.new(0, 16, 1, -16),  H = Enum.HorizontalAlignment.Left,  V = Enum.VerticalAlignment.Bottom, SlideX = -1.15},
+}
+
+local function ApplyNotifPosition()
+    local holder = MeizuLibrary._NotifHolder
+    if not holder or not holder.Parent then return end
+    local p = NOTIF_POS_MAP[MeizuLibrary.NotifPosition] or NOTIF_POS_MAP.TopRight
+    holder.AnchorPoint = p.Anchor
+    holder.Position = p.Pos
+    local layout = holder:FindFirstChildOfClass("UIListLayout")
+    if layout then
+        layout.HorizontalAlignment = p.H
+        layout.VerticalAlignment = p.V
+    end
+end
+
 -- Gọi được cả Library:Notify{...}, Library.Notify{...}, Library:Notify("nội dung", 4)
 MeizuLibrary.Notify = function(a, b, c)
     local cfg, dur
@@ -1568,6 +1714,8 @@ MeizuLibrary.Notify = function(a, b, c)
         })
         MeizuLibrary._NotifHolder = holder
     end
+    ApplyNotifPosition()
+    local posCfg = NOTIF_POS_MAP[MeizuLibrary.NotifPosition] or NOTIF_POS_MAP.TopRight
 
     MeizuLibrary._NotifCount = MeizuLibrary._NotifCount + 1
 
@@ -1589,21 +1737,31 @@ MeizuLibrary.Notify = function(a, b, c)
     local kind = tostring(cfg.Type or cfg.Kind or "info"):lower()
     local kindColor = NOTIF_KIND_COLORS[kind]
 
-    local Card = New("CanvasGroup", {
+    -- Slot trong suốt giữ chỗ trong UIListLayout để Card trượt ngang không làm giật layout (bỏ CanvasGroup cho nhẹ)
+    local Slot = New("Frame", {
+        Name = "NotificationSlot",
+        BackgroundTransparency = 1,
+        Size = UDim2.fromOffset(NOTIF_WIDTH, cardH),
+        LayoutOrder = -MeizuLibrary._NotifCount,
+        BorderSizePixel = 0, ZIndex = 200, Parent = holder,
+    })
+
+    local Card = New("Frame", {
         Name = "Notification",
         BackgroundColor3 = T("Notification"),
-        Size = UDim2.fromOffset(NOTIF_WIDTH, cardH),
-        GroupTransparency = 1,
+        Position = UDim2.fromScale(posCfg.SlideX, 0),
+        Size = UDim2.fromScale(1, 1),
         ClipsDescendants = true,
-        LayoutOrder = -MeizuLibrary._NotifCount,
         BorderSizePixel = 0,
         ZIndex = 200,
-        Parent = holder,
+        Parent = Slot,
     })
     Register(Card, {BackgroundColor3 = "Notification"})
-    New("UICorner", {CornerRadius = UDim.new(0, R.MD), Parent = Card})
-    local CardStroke = New("UIStroke", {Color = T("Stroke"), Thickness = 1, Transparency = 0.35, Parent = Card})
+    RegisterSurface(Card)
+    RegisterRadius(New("UICorner", {CornerRadius = UDim.new(0, R.MD), Parent = Card}), "MD")
+    local CardStroke = New("UIStroke", {Color = T("Stroke"), Thickness = 1.2, Transparency = 0.25, Parent = Card})
     Register(CardStroke, {Color = "Stroke"})
+    AttachGradStroke(CardStroke, "Stroke", 25)
 
     local Bar = New("Frame", {
         BackgroundColor3 = kindColor or MeizuLibrary.Accent,
@@ -1672,7 +1830,7 @@ MeizuLibrary.Notify = function(a, b, c)
     })
     if not kindColor then RegisterAccent(ProgFill, "BackgroundColor3") end
 
-    local scale = New("UIScale", {Scale = 0.85, Parent = Card})
+    local scale = New("UIScale", {Scale = 0.92, Parent = Card})
     local closed = false
     local entry = {}
     local function Close()
@@ -1681,9 +1839,9 @@ MeizuLibrary.Notify = function(a, b, c)
         for i, e in ipairs(MeizuLibrary._Notifs) do
             if e == entry then table.remove(MeizuLibrary._Notifs, i) break end
         end
-        Tween(Card, 0.2, {GroupTransparency = 1})
-        Tween(scale, 0.2, {Scale = 0.88})
-        task.delay(0.24, function() if Card then Card:Destroy() end end)
+        Tween(Card, 0.28, {Position = UDim2.fromScale(posCfg.SlideX, 0)}, Enum.EasingStyle.Exponential, Enum.EasingDirection.In)
+        Tween(scale, 0.22, {Scale = 0.9})
+        task.delay(0.3, function() if Slot then Slot:Destroy() end end)
     end
     entry.Close = Close
     NClose.Activated:Connect(Close)
@@ -1693,14 +1851,16 @@ MeizuLibrary.Notify = function(a, b, c)
         MeizuLibrary._Notifs[1].Close()
     end
 
-    Tween(Card, 0.25, {GroupTransparency = 0})
-    Tween(scale, 0.35, {Scale = 1}, Enum.EasingStyle.Back)
+    Tween(Card, 0.42, {Position = UDim2.fromScale(0, 0)}, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
+    Tween(scale, 0.36, {Scale = 1}, Enum.EasingStyle.Back)
     PlaySound("rbxasset://sounds/electronicpingshort.wav", 0.25, 1.15)
     if MeizuLibrary._OnNotify then pcall(MeizuLibrary._OnNotify) end      -- huy hiệu "chưa đọc" trên nút nổi
 
-    local duration = tonumber(cfg.Duration) or 5
+    local duration = tonumber(cfg.Duration) or MeizuLibrary.NotifDuration or 5
     if duration > 0 then
-        Tween(ProgFill, duration, {Size = UDim2.new(0, 0, 0, 3)}, Enum.EasingStyle.Linear)
+        pcall(function()
+            TweenService:Create(ProgFill, TweenInfo.new(duration, Enum.EasingStyle.Linear), {Size = UDim2.new(0, 0, 0, 3)}):Play()
+        end)
         task.delay(duration, Close)
     end
     return {Close = Close}
@@ -1834,6 +1994,8 @@ function MeizuLibrary:ApplyTheme(name)
     for i = 1, #list do
         pcall(ApplyThemeEntry, list[i], theme)
     end
+    PruneList(self._GradStrokeObjs)
+    for _, e in ipairs(self._GradStrokeObjs) do pcall(RefreshGradStroke, e) end
     for _, fn in ipairs(self._ThemeHooks) do pcall(fn) end
     self:_SaveUiPrefs()
     if self._SyncSettings then self._SyncSettings() end
@@ -1854,6 +2016,8 @@ function MeizuLibrary:ApplyAccent(color)
         end
     end
     for i = n, j + 1, -1 do list[i] = nil end
+    PruneList(self._GradStrokeObjs)
+    for _, e in ipairs(self._GradStrokeObjs) do pcall(RefreshGradStroke, e) end
     for _, fn in ipairs(self._AccentHooks) do pcall(fn, color) end
 end
 
@@ -1915,10 +2079,115 @@ function MeizuLibrary:SetPerformanceMode(on)
     for _, e in ipairs(self._StrokeObjs) do
         if e.Object.Parent then e.Object.Enabled = not self.PerfMode end
     end
+    PruneList(self._GradStrokeObjs)
+    for _, e in ipairs(self._GradStrokeObjs) do pcall(RefreshGradStroke, e) end
     for _, fn in ipairs(self._PerfHooks) do pcall(fn, self.PerfMode) end
     self:_ApplyBlur()
     self:_SaveUiPrefs()
     if self._SyncSettings then self._SyncSettings() end
+end
+
+function MeizuLibrary:SetAnimSpeed(mult)
+    self.AnimSpeed = math.clamp(tonumber(mult) or 1, 0.25, 2.5)
+    self:_SaveUiPrefs()
+    if self._SyncSettings then self._SyncSettings() end
+end
+
+function MeizuLibrary:SetGradientBorders(on)
+    self.GradientBorders = (on == true)
+    PruneList(self._GradStrokeObjs)
+    for _, e in ipairs(self._GradStrokeObjs) do pcall(RefreshGradStroke, e) end
+    self:_SaveUiPrefs()
+    if self._SyncSettings then self._SyncSettings() end
+end
+
+function MeizuLibrary:SetCornerPreset(preset)
+    if not CORNER_PRESETS[preset] then return end
+    self.CornerPreset = preset
+    ApplyCornerPreset(preset)
+    self:_SaveUiPrefs()
+    if self._SyncSettings then self._SyncSettings() end
+end
+
+function MeizuLibrary:SetGlassOpacity(alpha)
+    self.GlassSurfaceAlpha = math.clamp(tonumber(alpha) or GLASS_SURFACE_ALPHA, 0.04, 0.55)
+    local list = self._SurfaceObjs
+    PruneList(list)
+    for i = 1, #list do pcall(ApplySurface, list[i]) end
+    self:_SaveUiPrefs()
+end
+
+function MeizuLibrary:SetToggleStyle(style)
+    if style ~= "LiquidGlass" and style ~= "Classic" and style ~= "Minimal" then return end
+    self.ToggleStyle = style
+    if self._UpdateToggleVisuals then self._UpdateToggleVisuals() end
+    self:_SaveUiPrefs()
+    if self._SyncSettings then self._SyncSettings() end
+end
+
+function MeizuLibrary:SetGlassTint(color)
+    if typeof(color) ~= "Color3" then return end
+    self.GlassTint = color
+    if self._UpdateToggleVisuals then self._UpdateToggleVisuals() end
+    self:_SaveUiPrefs()
+end
+
+function MeizuLibrary:SetGlassAlpha(alpha)
+    self.GlassAlpha = math.clamp(tonumber(alpha) or TOGGLE_BUTTON_GLASS_ALPHA, 0.1, 0.85)
+    if self._UpdateToggleVisuals then self._UpdateToggleVisuals() end
+    self:_SaveUiPrefs()
+end
+
+function MeizuLibrary:SetToggleSnap(on)
+    self.ToggleSnap = (on == true)
+    self:_SaveUiPrefs()
+    if self._SyncSettings then self._SyncSettings() end
+end
+
+function MeizuLibrary:SetToggleDock(on)
+    self.ToggleDock = (on == true)
+    if self._UpdateToggleDock then self._UpdateToggleDock() end
+    self:_SaveUiPrefs()
+    if self._SyncSettings then self._SyncSettings() end
+end
+
+function MeizuLibrary:SetNotifPosition(pos)
+    if not NOTIF_POS_MAP[pos] then return end
+    self.NotifPosition = pos
+    ApplyNotifPosition()
+    self:_SaveUiPrefs()
+    if self._SyncSettings then self._SyncSettings() end
+end
+
+function MeizuLibrary:SetNotifDuration(sec)
+    self.NotifDuration = math.clamp(tonumber(sec) or 5, 1, 15)
+    self:_SaveUiPrefs()
+end
+
+function MeizuLibrary:SetCinematicBg(on)
+    self.CinematicBg = (on == true)
+    if self._UpdateBackdrop then self._UpdateBackdrop() end
+    self:_SaveUiPrefs()
+    if self._SyncSettings then self._SyncSettings() end
+end
+
+function MeizuLibrary:SetCinematicSweep(on)
+    self.CinematicSweep = (on == true)
+    self:_SaveUiPrefs()
+    if self._SyncSettings then self._SyncSettings() end
+end
+
+function MeizuLibrary:SetAmbientParticles(on)
+    self.AmbientParticles = (on == true)
+    if self._UpdateBackdrop then self._UpdateBackdrop() end
+    self:_SaveUiPrefs()
+    if self._SyncSettings then self._SyncSettings() end
+end
+
+function MeizuLibrary:SetBackdropIntensity(val)
+    self.BackdropIntensity = math.clamp(tonumber(val) or 0.65, 0.15, 1)
+    if self._UpdateBackdrop then self._UpdateBackdrop() end
+    self:_SaveUiPrefs()
 end
 
 -- Cửa sổ kính mờ: nền các bề mặt trong suốt thêm một chút (nên bật cùng làm mờ nền game cho dễ đọc)
@@ -1982,9 +2251,26 @@ function MeizuLibrary:ResetAppearance()
     self._UserAccent = base
     self:ApplyAccent(base)
     self:SetFont(DEFAULT_FONT)
+    self:SetAnimSpeed(1)
+    self:SetGradientBorders(true)
+    self:SetCornerPreset("Default")
+    self.GlassSurfaceAlpha = GLASS_SURFACE_ALPHA
     self:SetGlassWindow(false)
     self:SetBlur(false, DEFAULT_BLUR_SIZE)
     self:SetPerformanceMode(false)
+    self.ToggleStyle = TOGGLE_BUTTON_STYLE
+    self.GlassTint = TOGGLE_BUTTON_GLASS_TINT
+    self.GlassAlpha = TOGGLE_BUTTON_GLASS_ALPHA
+    self.ToggleSnap = TOGGLE_BUTTON_SNAP
+    self.ToggleDock = TOGGLE_BUTTON_DOCK
+    if self._UpdateToggleVisuals then self._UpdateToggleVisuals() end
+    self:SetNotifPosition("TopRight")
+    self.NotifDuration = 5
+    self.CinematicBg = true
+    self.CinematicSweep = true
+    self.AmbientParticles = true
+    self.BackdropIntensity = 0.65
+    if self._UpdateBackdrop then self._UpdateBackdrop() end
     self:_SaveUiPrefs()
 end
 
@@ -2000,6 +2286,7 @@ local PREFS_FILE = "_ui.json"
 function MeizuLibrary:_WriteUiPrefs()
     if not HasFileSystem() then return end
     local accent = self._UserAccent or self.Accent
+    local gt = self.GlassTint or TOGGLE_BUTTON_GLASS_TINT
     local data = {
         Language = self.Language,
         Theme    = self.Theme,
@@ -2009,12 +2296,27 @@ function MeizuLibrary:_WriteUiPrefs()
         Accent   = {R = accent.R, G = accent.G, B = accent.B},
         Keybind  = self.ToggleKeybind and self.ToggleKeybind.Name or nil,
         Perf      = self.PerfMode,
+        AnimSpeed = self.AnimSpeed,
+        GradBorders = self.GradientBorders,
+        Corner    = self.CornerPreset,
         Glass     = self.GlassWindow,
+        GlassSurfaceAlpha = self.GlassSurfaceAlpha,
         Blur      = self.BlurEnabled,
         BlurSize  = self.BlurSize,
         AutoSave  = self.AutoSave,
         AutoLoad  = self.AutoLoad,
         Watermark = self.WatermarkOn,
+        ToggleStyle = self.ToggleStyle,
+        GlassTint = {R = gt.R, G = gt.G, B = gt.B},
+        GlassAlpha = self.GlassAlpha,
+        ToggleSnap = self.ToggleSnap,
+        ToggleDock = self.ToggleDock,
+        NotifPos  = self.NotifPosition,
+        NotifDur  = self.NotifDuration,
+        CineBg    = self.CinematicBg,
+        CineSweep = self.CinematicSweep,
+        Particles = self.AmbientParticles,
+        BgPower   = self.BackdropIntensity,
         Rail      = self.RailExpanded,
         Collapsed = self.CollapsedSections,
         Win       = self._SavedWin,
@@ -2061,12 +2363,37 @@ function MeizuLibrary:_LoadUiPrefs()
         if ok and key then self.ToggleKeybind = key end
     end
     if type(data.Perf) == "boolean" then self.PerfMode = data.Perf end
+    if type(data.AnimSpeed) == "number" then self.AnimSpeed = math.clamp(data.AnimSpeed, 0.25, 2.5) end
+    if type(data.GradBorders) == "boolean" then self.GradientBorders = data.GradBorders end
+    if type(data.Corner) == "string" and CORNER_PRESETS[data.Corner] then
+        self.CornerPreset = data.Corner
+        ApplyCornerPreset(data.Corner)
+    end
     if type(data.Glass) == "boolean" then self.GlassWindow = data.Glass end
+    if type(data.GlassSurfaceAlpha) == "number" then self.GlassSurfaceAlpha = math.clamp(data.GlassSurfaceAlpha, 0.04, 0.55) end
     if type(data.Blur) == "boolean" then self.BlurEnabled = data.Blur end
     if type(data.BlurSize) == "number" then self.BlurSize = math.clamp(data.BlurSize, 0, 40) end
     if type(data.AutoSave) == "boolean" then self.AutoSave = data.AutoSave end
     if type(data.AutoLoad) == "boolean" then self.AutoLoad = data.AutoLoad end
     if type(data.Watermark) == "boolean" then self.WatermarkOn = data.Watermark end
+    if type(data.ToggleStyle) == "string" and (data.ToggleStyle == "LiquidGlass" or data.ToggleStyle == "Classic" or data.ToggleStyle == "Minimal") then
+        self.ToggleStyle = data.ToggleStyle
+    end
+    if type(data.GlassTint) == "table" then
+        local r, g, b = tonumber(data.GlassTint.R), tonumber(data.GlassTint.G), tonumber(data.GlassTint.B)
+        if r and g and b then
+            self.GlassTint = Color3.new(math.clamp(r, 0, 1), math.clamp(g, 0, 1), math.clamp(b, 0, 1))
+        end
+    end
+    if type(data.GlassAlpha) == "number" then self.GlassAlpha = math.clamp(data.GlassAlpha, 0.1, 0.85) end
+    if type(data.ToggleSnap) == "boolean" then self.ToggleSnap = data.ToggleSnap end
+    if type(data.ToggleDock) == "boolean" then self.ToggleDock = data.ToggleDock end
+    if type(data.NotifPos) == "string" and NOTIF_POS_MAP[data.NotifPos] then self.NotifPosition = data.NotifPos end
+    if type(data.NotifDur) == "number" then self.NotifDuration = math.clamp(data.NotifDur, 1, 15) end
+    if type(data.CineBg) == "boolean" then self.CinematicBg = data.CineBg end
+    if type(data.CineSweep) == "boolean" then self.CinematicSweep = data.CineSweep end
+    if type(data.Particles) == "boolean" then self.AmbientParticles = data.Particles end
+    if type(data.BgPower) == "number" then self.BackdropIntensity = math.clamp(data.BgPower, 0.15, 1) end
     if type(data.Rail) == "boolean" then self._RailPref = data.Rail end
     if type(data.Collapsed) == "table" then
         for k, v in pairs(data.Collapsed) do
@@ -2337,9 +2664,10 @@ MeizuLibrary.CreateWindow = function(a, b)
     })
     Register(Main, {BackgroundColor3 = "Window"})
     RegisterSurface(Main)
-    New("UICorner", {CornerRadius = UDim.new(0, R.XL), Parent = Main})
-    local MainStroke = New("UIStroke", {Color = T("Stroke"), Thickness = 1, Transparency = 0.3, Parent = Main})
+    RegisterRadius(New("UICorner", {CornerRadius = UDim.new(0, R.XL), Parent = Main}), "XL")
+    local MainStroke = New("UIStroke", {Color = T("Stroke"), Thickness = 1.2, Transparency = 0.25, Parent = Main})
     Register(MainStroke, {Color = "Stroke"})
+    AttachGradStroke(MainStroke, "Stroke", 35)
 
     --// ---------------- Vị trí / tự co theo màn hình ----------------
     local function ClampWindow(pos)
@@ -2419,9 +2747,10 @@ MeizuLibrary.CreateWindow = function(a, b)
         BorderSizePixel = 0, GroupTransparency = 1, ZIndex = 1, Parent = RailHolder,
     })
     RegisterSurface(Rail)
-    New("UICorner", {CornerRadius = UDim.new(0, R.XL), Parent = Rail})
-    RUI.Stroke = New("UIStroke", {Color = T("Stroke"), Thickness = 1, Transparency = 0.3, Parent = Rail})
+    RegisterRadius(New("UICorner", {CornerRadius = UDim.new(0, R.XL), Parent = Rail}), "XL")
+    RUI.Stroke = New("UIStroke", {Color = T("Stroke"), Thickness = 1.2, Transparency = 0.25, Parent = Rail})
     Register(RUI.Stroke, {Color = "Stroke"})
+    AttachGradStroke(RUI.Stroke, "Stroke", 145)
 
     -- Logo (ô gradient 36x36) + tên thương hiệu
     do
@@ -2684,6 +3013,220 @@ MeizuLibrary.CreateWindow = function(a, b)
     function Window:IsRailExpanded() return railExpanded end
     function Window:ToggleRail() Window:SetRailExpanded(not railExpanded) end
 
+    --// ======================== CINEMATIC BACKDROP STAGE (v3.4) ========================
+    local Backdrop = New("Frame", {
+        Name = "Backdrop", BackgroundTransparency = 1,
+        Size = UDim2.fromScale(1, 1), ClipsDescendants = true,
+        BorderSizePixel = 0, ZIndex = 1, Parent = Main,
+    })
+    local SilkOverlay = New("Frame", {
+        Name = "SilkOverlay", BackgroundColor3 = MeizuLibrary.Accent,
+        BackgroundTransparency = 0.94, Size = UDim2.fromScale(1, 1),
+        BorderSizePixel = 0, ZIndex = 1, Parent = Backdrop,
+    })
+    RegisterAccent(SilkOverlay, "BackgroundColor3")
+    New("UIGradient", {
+        Rotation = 135,
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.25),
+            NumberSequenceKeypoint.new(0.45, 0.92),
+            NumberSequenceKeypoint.new(1, 1),
+        }),
+        Parent = SilkOverlay,
+    })
+
+    local AuroraTop = New("ImageLabel", {
+        Name = "AuroraTop", BackgroundTransparency = 1,
+        AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.86, 0.14),
+        Size = UDim2.fromOffset(520, 420),
+        Image = "rbxassetid://6014261993", ImageColor3 = MeizuLibrary.Accent,
+        ImageTransparency = 0.82, ZIndex = 1, Parent = Backdrop,
+    })
+    RegisterAccent(AuroraTop, "ImageColor3", 1.1)
+
+    local AuroraBottom = New("ImageLabel", {
+        Name = "AuroraBottom", BackgroundTransparency = 1,
+        AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.14, 0.9),
+        Size = UDim2.fromOffset(440, 340),
+        Image = "rbxassetid://6014261993", ImageColor3 = MeizuLibrary.Accent,
+        ImageTransparency = 0.87, ZIndex = 1, Parent = Backdrop,
+    })
+
+    local GhostBrand = TextObj("TextLabel", {
+        Name = "GhostBrand", BackgroundTransparency = 1,
+        AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -18, 1, -8),
+        Size = UDim2.new(1, -36, 0, 66),
+        Text = UpperVN(tostring(config.Title or "MEIZU")),
+        TextColor3 = T("Text"), TextTransparency = 0.955,
+        TextXAlignment = Enum.TextXAlignment.Right, TextYAlignment = Enum.TextYAlignment.Bottom,
+        TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 1, Parent = Backdrop,
+    }, "Black", 52)
+    Register(GhostBrand, {TextColor3 = "Text"})
+
+    local BokehHolder = New("Frame", {
+        Name = "Bokeh", BackgroundTransparency = 1,
+        Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, ZIndex = 1, Parent = Backdrop,
+    })
+    local BokehMotes = {}
+    do
+        local specs = {
+            {x1 = 0.18, y1 = 0.82, x2 = 0.25, y2 = 0.62, sz = 24, t = 6.5, a = 0.88},
+            {x1 = 0.72, y1 = 0.78, x2 = 0.66, y2 = 0.54, sz = 32, t = 7.8, a = 0.90},
+            {x1 = 0.45, y1 = 0.88, x2 = 0.52, y2 = 0.68, sz = 18, t = 5.6, a = 0.87},
+            {x1 = 0.85, y1 = 0.42, x2 = 0.78, y2 = 0.24, sz = 28, t = 7.2, a = 0.91},
+            {x1 = 0.30, y1 = 0.36, x2 = 0.36, y2 = 0.20, sz = 20, t = 6.2, a = 0.92},
+            {x1 = 0.60, y1 = 0.22, x2 = 0.54, y2 = 0.10, sz = 16, t = 5.4, a = 0.89},
+        }
+        for i, s in ipairs(specs) do
+            local mote = New("ImageLabel", {
+                Name = "Mote" .. i, BackgroundTransparency = 1,
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                Position = UDim2.fromScale(s.x1, s.y1),
+                Size = UDim2.fromOffset(s.sz, s.sz),
+                Image = "rbxassetid://6014261993", ImageColor3 = MeizuLibrary.Accent,
+                ImageTransparency = s.a, ZIndex = 1, Parent = BokehHolder,
+            })
+            RegisterAccent(mote, "ImageColor3", 1.2)
+            table.insert(BokehMotes, {Obj = mote, Spec = s})
+        end
+    end
+
+    -- Đường viền sáng phản chiếu 1px ở mép trên Main & Rail + vệt sáng quét chéo sang trọng
+    local TopBevel = New("Frame", {
+        Name = "TopBevel", BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+        BackgroundTransparency = 0.45, Position = UDim2.new(0.08, 0, 0, 0),
+        Size = UDim2.new(0.84, 0, 0, 1), BorderSizePixel = 0, ZIndex = 14, Parent = Main,
+    })
+    New("UIGradient", {
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1),
+            NumberSequenceKeypoint.new(0.5, 0),
+            NumberSequenceKeypoint.new(1, 1),
+        }),
+        Parent = TopBevel,
+    })
+    local RailTopBevel = New("Frame", {
+        Name = "RailTopBevel", BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+        BackgroundTransparency = 0.55, Position = UDim2.new(0.12, 0, 0, 0),
+        Size = UDim2.new(0.76, 0, 0, 1), BorderSizePixel = 0, ZIndex = 8, Parent = Rail,
+    })
+    New("UIGradient", {
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1),
+            NumberSequenceKeypoint.new(0.5, 0),
+            NumberSequenceKeypoint.new(1, 1),
+        }),
+        Parent = RailTopBevel,
+    })
+    local RailGlow = New("ImageLabel", {
+        Name = "RailGlow", BackgroundTransparency = 1,
+        AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, 20),
+        Size = UDim2.new(1.5, 0, 0, 140),
+        Image = "rbxassetid://6014261993", ImageColor3 = MeizuLibrary.Accent,
+        ImageTransparency = 0.86, ZIndex = 1, Parent = Rail,
+    })
+    RegisterAccent(RailGlow, "ImageColor3")
+
+    local SweepGlint = New("Frame", {
+        Name = "SweepGlint", BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+        AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(-0.35, 0, 0.5, 0),
+        Size = UDim2.new(0.24, 0, 1.85, 0), Rotation = 24,
+        BorderSizePixel = 0, Visible = false, ZIndex = 13, Parent = Main,
+    })
+    New("UIGradient", {
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1),
+            NumberSequenceKeypoint.new(0.5, 0.91),
+            NumberSequenceKeypoint.new(1, 1),
+        }),
+        Parent = SweepGlint,
+    })
+
+    local cineTweens = {}
+    local function StopBackdropLoops()
+        for _, tw in ipairs(cineTweens) do pcall(function() tw:Cancel() end) end
+        cineTweens = {}
+    end
+    local function UpdateAuroraColor()
+        local h, s, v = Color3.toHSV(MeizuLibrary.Accent)
+        AuroraBottom.ImageColor3 = Color3.fromHSV((h - 0.12) % 1, math.min(1, s * 0.95), v)
+    end
+    UpdateAuroraColor()
+    OnAccentChange(UpdateAuroraColor)
+
+    local function UpdateBackdrop()
+        if not Backdrop.Parent then return end
+        local on = MeizuLibrary.CinematicBg and not MeizuLibrary.PerfMode
+        local power = math.clamp(MeizuLibrary.BackdropIntensity or 0.65, 0.15, 1)
+        Backdrop.Visible = on
+        TopBevel.Visible = on
+        RailTopBevel.Visible = on
+        RailGlow.Visible = on
+        BokehHolder.Visible = on and MeizuLibrary.AmbientParticles
+
+        local topT = 1 - (0.22 * power)
+        local botT = 1 - (0.16 * power)
+        AuroraTop.ImageTransparency = topT
+        AuroraBottom.ImageTransparency = botT
+        SilkOverlay.BackgroundTransparency = 1 - (0.07 * power)
+        RailGlow.ImageTransparency = 1 - (0.18 * power)
+        for _, m in ipairs(BokehMotes) do
+            m.Obj.ImageTransparency = 1 - ((1 - m.Spec.a) * (0.5 + 0.7 * power))
+        end
+
+        StopBackdropLoops()
+        if on and isOpen and not MeizuLibrary.Destroyed then
+            local ok1, tw1 = pcall(function()
+                local t = TweenService:Create(AuroraTop, TweenInfo.new(4.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
+                    ImageTransparency = math.min(0.96, topT + 0.08),
+                    Position = UDim2.fromScale(0.80, 0.18),
+                })
+                t:Play()
+                return t
+            end)
+            if ok1 and tw1 then table.insert(cineTweens, tw1) end
+            local ok2, tw2 = pcall(function()
+                local t = TweenService:Create(AuroraBottom, TweenInfo.new(5.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true, 0.6), {
+                    ImageTransparency = math.min(0.97, botT + 0.06),
+                    Position = UDim2.fromScale(0.20, 0.85),
+                })
+                t:Play()
+                return t
+            end)
+            if ok2 and tw2 then table.insert(cineTweens, tw2) end
+            if MeizuLibrary.AmbientParticles then
+                for _, m in ipairs(BokehMotes) do
+                    local s = m.Spec
+                    m.Obj.Position = UDim2.fromScale(s.x1, s.y1)
+                    local okM, twM = pcall(function()
+                        local t = TweenService:Create(m.Obj, TweenInfo.new(s.t, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
+                            Position = UDim2.fromScale(s.x2, s.y2),
+                        })
+                        t:Play()
+                        return t
+                    end)
+                    if okM and twM then table.insert(cineTweens, twM) end
+                end
+            end
+        end
+    end
+    MeizuLibrary._UpdateBackdrop = UpdateBackdrop
+    OnPerfChange(function() UpdateBackdrop() end)
+    MeizuLibrary:OnDestroy(StopBackdropLoops)
+
+    local sweepToken = 0
+    local function PlayLightSweep()
+        if not MeizuLibrary.CinematicSweep or MeizuLibrary.PerfMode or not Main.Parent or not isOpen then return end
+        sweepToken = sweepToken + 1
+        local tok = sweepToken
+        SweepGlint.Visible = true
+        SweepGlint.Position = UDim2.new(-0.35, 0, 0.5, 0)
+        Tween(SweepGlint, 0.9, {Position = UDim2.new(1.35, 0, 0.5, 0)}, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
+        task.delay(0.95, function()
+            if tok == sweepToken and SweepGlint.Parent then SweepGlint.Visible = false end
+        end)
+    end
+
     --// ======================== CONTENT AREA ========================
     local ContentArea = New("Frame", {
         Name = "ContentArea", BackgroundTransparency = 1,
@@ -2724,17 +3267,26 @@ MeizuLibrary.CreateWindow = function(a, b)
         Parent = FadeBottom,
     })
 
-    -- HEADER: thanh tiêu đề — vùng trống để KÉO cửa sổ
+    -- HEADER: thanh tiêu đề — vùng trống để KÉO cửa sổ (trong suốt nhẹ để ánh sáng aurora chiếu xuyên qua)
     local Header = New("Frame", {
-        Name = "Header", BackgroundColor3 = T("Window"),
+        Name = "Header", BackgroundColor3 = T("Window"), BackgroundTransparency = 0.28,
         Size = UDim2.new(1, 0, 0, HEADER_H), BorderSizePixel = 0,
         ZIndex = 10, Parent = ContentArea,
     })
     Register(Header, {BackgroundColor3 = "Window"})
-    RegisterSurface(Header)
+    local HeaderSurface = RegisterSurface(Header)
+    local _origUpdateBackdrop = UpdateBackdrop
+    UpdateBackdrop = function()
+        _origUpdateBackdrop()
+        if Header.Parent then
+            HeaderSurface.Base = (MeizuLibrary.CinematicBg and not MeizuLibrary.PerfMode) and 0.28 or 0
+            ApplySurface(HeaderSurface)
+        end
+    end
+    MeizuLibrary._UpdateBackdrop = UpdateBackdrop
 
-    -- Tiêu đề: dòng nhỏ (SubTitle) + tiêu đề tab lớn; đổi tab thì tiêu đề mờ đi, trượt xuống 8px rồi hiện lại
-    RUI.TitlePos = UDim2.new(0, 22, 0, 30)
+    -- Tiêu đề: dòng nhỏ (SubTitle) + tiêu đề tab lớn; đổi tab thì tiêu đề trượt mượt kiểu điện ảnh + thanh gạch accent
+    RUI.TitlePos = UDim2.new(0, 22, 0, 28)
     local HeaderTitle = TextObj("TextLabel", {
         BackgroundTransparency = 1,
         Position = RUI.TitlePos, Size = UDim2.new(1, -130, 0, 30),
@@ -2745,16 +3297,27 @@ MeizuLibrary.CreateWindow = function(a, b)
     Register(HeaderTitle, {TextColor3 = "Text"})
     local HeaderBinding = BindLoc(HeaderTitle, "Text", "")
 
+    local HeaderAccentLine = New("Frame", {
+        Name = "HeaderAccentLine", BackgroundColor3 = MeizuLibrary.Accent,
+        Position = UDim2.new(0, 22, 1, -4), Size = UDim2.fromOffset(28, 2),
+        BorderSizePixel = 0, ZIndex = 11, Parent = Header,
+    })
+    RegisterAccent(HeaderAccentLine, "BackgroundColor3")
+    New("UICorner", {CornerRadius = UDim.new(1, 0), Parent = HeaderAccentLine})
+
     local SubLabel = TextObj("TextLabel", {
         BackgroundTransparency = 1,
-        Position = UDim2.new(0, 22, 0, 14), Size = UDim2.new(1, -130, 0, 16),
+        Position = UDim2.new(0, 22, 0, 12), Size = UDim2.new(1, -130, 0, 16),
         TextColor3 = T("SubText"), TextXAlignment = Enum.TextXAlignment.Left,
         TextTruncate = Enum.TextTruncate.AtEnd,
         Text = tostring(config.SubTitle or ("v" .. MeizuLibrary.Version)),
         ZIndex = 11, Parent = Header,
     }, "Bold", 10)
     Register(SubLabel, {TextColor3 = "SubText"})
-    function Window:SetTitle(text)    TitleLabel.Text = tostring(text or "") end
+    function Window:SetTitle(text)
+        TitleLabel.Text = tostring(text or "")
+        GhostBrand.Text = UpperVN(tostring(text or "MEIZU"))
+    end
     function Window:SetSubTitle(text) SubLabel.Text = tostring(text or "") end
 
     local swapToken = 0
@@ -2765,15 +3328,19 @@ MeizuLibrary.CreateWindow = function(a, b)
         if MeizuLibrary.PerfMode or not isOpen or HeaderTitle.Text == "" then
             RefreshBinding(HeaderBinding)
             HeaderTitle.TextTransparency, HeaderTitle.Position = 0, RUI.TitlePos
+            HeaderAccentLine.Size = UDim2.fromOffset(28, 2)
             return
         end
-        Tween(HeaderTitle, 0.2, {TextTransparency = 1})
-        Tween(HeaderTitle, 0.4, {Position = UDim2.new(0, 22, 0, 38)}, Enum.EasingStyle.Back)
-        task.delay(0.18, function()
+        Tween(HeaderTitle, 0.16, {TextTransparency = 1})
+        Tween(HeaderTitle, 0.25, {Position = UDim2.new(0, 22, 0, 36)}, Enum.EasingStyle.Exponential)
+        Tween(HeaderAccentLine, 0.16, {Size = UDim2.fromOffset(6, 2)})
+        task.delay(0.15, function()
             if token ~= swapToken or not HeaderTitle.Parent then return end
             RefreshBinding(HeaderBinding)
-            Tween(HeaderTitle, 0.2, {TextTransparency = 0})
-            Tween(HeaderTitle, 0.4, {Position = RUI.TitlePos}, Enum.EasingStyle.Back)
+            HeaderTitle.Position = UDim2.new(0, 22, 0, 22)
+            Tween(HeaderTitle, 0.25, {TextTransparency = 0})
+            Tween(HeaderTitle, 0.42, {Position = RUI.TitlePos}, Enum.EasingStyle.Exponential)
+            Tween(HeaderAccentLine, 0.42, {Size = UDim2.fromOffset(32, 2)}, Enum.EasingStyle.Exponential)
         end)
     end
 
@@ -2911,7 +3478,7 @@ MeizuLibrary.CreateWindow = function(a, b)
             else
                 Card = New("Frame", props)
             end
-            New("UICorner", {CornerRadius = UDim.new(0, R.MD), Parent = Card})
+            RegisterRadius(New("UICorner", {CornerRadius = UDim.new(0, R.MD), Parent = Card}), "MD")
             New("UIGradient", {
                 Rotation = 90,
                 Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(228, 228, 236)),
@@ -2929,18 +3496,18 @@ MeizuLibrary.CreateWindow = function(a, b)
                     Size = UDim2.fromScale(1, 1),
                     ZIndex = 5, BorderSizePixel = 0, Parent = Card,
                 })
-                New("UICorner", {CornerRadius = UDim.new(0, R.MD), Parent = Hover})
+                RegisterRadius(New("UICorner", {CornerRadius = UDim.new(0, R.MD), Parent = Hover}), "MD")
                 -- Hover -> 0.93, nhấn -> 0.86 (phản hồi khi chạm, không chỉ khi rê chuột), nhả -> về mức hover/không
                 local hovering = false
                 Card.MouseEnter:Connect(function()
                     hovering = true
                     Tween(Hover, 0.15, {BackgroundTransparency = 0.93})
-                    Tween(Stroke, 0.15, {Transparency = 0.2})
+                    Tween(Stroke, 0.18, {Transparency = 0.15, Thickness = 1.4})
                 end)
                 Card.MouseLeave:Connect(function()
                     hovering = false
                     Tween(Hover, 0.25, {BackgroundTransparency = 1})
-                    Tween(Stroke, 0.25, {Transparency = 0.45})
+                    Tween(Stroke, 0.25, {Transparency = 0.45, Thickness = 1})
                 end)
                 Card.MouseButton1Down:Connect(function() Tween(Hover, 0.08, {BackgroundTransparency = 0.86}) end)
                 Card.MouseButton1Up:Connect(function() Tween(Hover, 0.15, {BackgroundTransparency = hovering and 0.93 or 1}) end)
@@ -3246,6 +3813,15 @@ MeizuLibrary.CreateWindow = function(a, b)
                 BorderSizePixel = 0, Parent = Card,
             })
             New("UICorner", {CornerRadius = UDim.new(1, 0), Parent = Track})
+            local TrackGlow = New("ImageLabel", {
+                BackgroundTransparency = 1,
+                AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+                Size = UDim2.new(1, 20, 1, 18),
+                Image = "rbxassetid://6014261993", ImageColor3 = MeizuLibrary.Accent,
+                ImageTransparency = 1, ScaleType = Enum.ScaleType.Slice, SliceCenter = Rect.new(49, 49, 450, 450),
+                ZIndex = 1, Parent = Track,
+            })
+            RegisterAccent(TrackGlow, "ImageColor3")
             local TrackStroke = New("UIStroke", {Color = T("Stroke"), Thickness = 1, Transparency = 0.55, Parent = Track})
             Register(TrackStroke, {Color = "Stroke"})
             local Knob = New("Frame", {
@@ -3262,12 +3838,15 @@ MeizuLibrary.CreateWindow = function(a, b)
                 if not Track.Parent then return end
                 local color = v and MeizuLibrary.Accent or T("ToggleOff")
                 local pos = UDim2.new(0, v and 23 or 3, 0.5, 0)
+                local glowT = (v and not MeizuLibrary.PerfMode) and 0.68 or 1
                 if animate == false then
                     Track.BackgroundColor3 = color
                     Knob.Position = pos
+                    TrackGlow.ImageTransparency = glowT
                 else
                     Tween(Track, 0.25, {BackgroundColor3 = color})
-                    Tween(Knob, 0.3, {Position = pos}, Enum.EasingStyle.Back)
+                    Tween(Knob, 0.32, {Position = pos}, Enum.EasingStyle.Back)
+                    Tween(TrackGlow, 0.28, {ImageTransparency = glowT})
                 end
             end
             local function Set(v, fire)
@@ -4904,12 +5483,13 @@ MeizuLibrary.CreateWindow = function(a, b)
             ApplyStyle(true)
         end
 
-        -- Trang nội dung của tab (bắt đầu dưới header nên cuộn không đè lên header)
-        local Page = New("CanvasGroup", {
+        -- Trang nội dung của tab (bắt đầu dưới header nên cuộn không đè lên header; dùng Frame thay CanvasGroup để tối ưu FPS)
+        local Page = New("Frame", {
             Name = "Page_" .. name, BackgroundTransparency = 1,
-            Size = UDim2.fromScale(1, 1), Visible = false, BorderSizePixel = 0,
+            Size = UDim2.fromScale(1, 1), Visible = false, ClipsDescendants = true, BorderSizePixel = 0,
             Parent = PagesHolder,
         })
+        local PageScale = New("UIScale", {Scale = 1, Parent = Page})
         local Scroll = New("ScrollingFrame", {
             BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1),
             ScrollBarThickness = 3, ScrollBarImageTransparency = 0.3,
@@ -4935,11 +5515,12 @@ MeizuLibrary.CreateWindow = function(a, b)
             if prev and prev._Deselect then prev._Deselect() end
             Visuals(true)
             Page.Visible = true
-            Page.GroupTransparency = 1
-            Page.Position = UDim2.new(0, 16, 0, 0)
-            Tween(Page, 0.3, {GroupTransparency = 0})
-            Tween(Page, 0.35, {Position = UDim2.new(0, 0, 0, 0)}, Enum.EasingStyle.Quint)
+            Page.Position = UDim2.new(0, 28, 0, 0)
+            PageScale.Scale = 0.98
+            Tween(Page, 0.45, {Position = UDim2.new(0, 0, 0, 0)}, Enum.EasingStyle.Exponential)
+            Tween(PageScale, 0.38, {Scale = 1}, Enum.EasingStyle.Quint)
             SwapHeader(name)
+            if auto ~= true and isOpen then PlayLightSweep() end
             Window:_UpdateHighlight(true)
             Window:_RefreshEmpty()
             if auto ~= true and Tab ~= Window.SettingsTab then
@@ -5024,21 +5605,27 @@ MeizuLibrary.CreateWindow = function(a, b)
             Tween(IconWrap, 0.5, {Rotation = state and 180 or 0}, Enum.EasingStyle.Back)
         end
         if ToggleJelly then ToggleJelly(state) end
+        UpdateBackdrop()
         if state then
             Root.Visible = true
             UpdateFit()
-            Tween(PopScale, 0.4, {Scale = 1}, Enum.EasingStyle.Back)
-            Tween(Main, 0.3, {GroupTransparency = 0})
-            Tween(Rail, 0.3, {GroupTransparency = 0})
-            Tween(Shadow, 0.4, {ImageTransparency = 0.5})
-            Tween(RailShadow, 0.4, {ImageTransparency = 0.5})
+            RailHolder.Position = UDim2.new(0, -18, 0, 0)
+            ContentHolder.Position = UDim2.new(0, RailW() + RAIL_GAP, 0, 14)
+            Tween(PopScale, 0.48, {Scale = 1}, Enum.EasingStyle.Exponential)
+            Tween(RailHolder, 0.55, {Position = UDim2.new(0, 0, 0, 0)}, Enum.EasingStyle.Exponential)
+            Tween(ContentHolder, 0.55, {Position = UDim2.new(0, RailW() + RAIL_GAP, 0, 0)}, Enum.EasingStyle.Exponential)
+            Tween(Main, 0.34, {GroupTransparency = 0})
+            Tween(Rail, 0.34, {GroupTransparency = 0})
+            Tween(Shadow, 0.45, {ImageTransparency = 0.46})
+            Tween(RailShadow, 0.45, {ImageTransparency = 0.46})
+            task.delay(0.12, PlayLightSweep)
         else
-            Tween(PopScale, 0.25, {Scale = 0.92}, Enum.EasingStyle.Quad)
-            Tween(Main, 0.2, {GroupTransparency = 1})
-            Tween(Rail, 0.2, {GroupTransparency = 1})
-            Tween(Shadow, 0.2, {ImageTransparency = 1})
-            Tween(RailShadow, 0.2, {ImageTransparency = 1})
-            task.delay(0.26, function()
+            Tween(PopScale, 0.28, {Scale = 0.93}, Enum.EasingStyle.Quint)
+            Tween(Main, 0.22, {GroupTransparency = 1})
+            Tween(Rail, 0.22, {GroupTransparency = 1})
+            Tween(Shadow, 0.22, {ImageTransparency = 1})
+            Tween(RailShadow, 0.22, {ImageTransparency = 1})
+            task.delay(0.28, function()
                 if not isOpen and Root.Parent then Root.Visible = false end
             end)
         end
@@ -5076,15 +5663,16 @@ MeizuLibrary.CreateWindow = function(a, b)
         })
         local Card = New("CanvasGroup", {
             BackgroundColor3 = T("Window"),
-            AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+            AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 22),
             Size = UDim2.fromOffset(DIALOG_W, totalH),
             GroupTransparency = 1, BorderSizePixel = 0, ZIndex = 301, Parent = Overlay,
         })
         Register(Card, {BackgroundColor3 = "Window"})
-        New("UICorner", {CornerRadius = UDim.new(0, R.LG), Parent = Card})
-        local DStroke = New("UIStroke", {Color = T("Stroke"), Thickness = 1, Transparency = 0.25, Parent = Card})
+        RegisterRadius(New("UICorner", {CornerRadius = UDim.new(0, R.LG), Parent = Card}), "LG")
+        local DStroke = New("UIStroke", {Color = T("Stroke"), Thickness = 1.2, Transparency = 0.25, Parent = Card})
         Register(DStroke, {Color = "Stroke"})
-        local scale = New("UIScale", {Scale = 0.9, Parent = Card})
+        AttachGradStroke(DStroke, "Stroke", 35)
+        local scale = New("UIScale", {Scale = 0.93, Parent = Card})
 
         local DTitle = TextObj("TextLabel", {
             BackgroundTransparency = 1,
@@ -5124,9 +5712,9 @@ MeizuLibrary.CreateWindow = function(a, b)
         local function Close(callback)
             if closed then return end
             closed = true
-            Tween(Overlay, 0.2, {BackgroundTransparency = 1})
-            Tween(scale, 0.2, {Scale = 0.92})
-            Tween(Card, 0.2, {GroupTransparency = 1})
+            Tween(Overlay, 0.22, {BackgroundTransparency = 1})
+            Tween(scale, 0.22, {Scale = 0.93})
+            Tween(Card, 0.22, {GroupTransparency = 1, Position = UDim2.new(0.5, 0, 0.5, 18)}, Enum.EasingStyle.Quint)
             task.delay(0.25, function() if Overlay then Overlay:Destroy() end end)
             if callback then SafeCall(callback) end
         end
@@ -5156,9 +5744,9 @@ MeizuLibrary.CreateWindow = function(a, b)
         end
 
         PlaySound("rbxasset://sounds/electronicpingshort.wav", 0.2, 0.9)
-        Tween(Overlay, 0.2, {BackgroundTransparency = 0.4})
-        Tween(scale, 0.3, {Scale = 1}, Enum.EasingStyle.Back)
-        Tween(Card, 0.25, {GroupTransparency = 0})
+        Tween(Overlay, 0.25, {BackgroundTransparency = 0.35})
+        Tween(scale, 0.38, {Scale = 1}, Enum.EasingStyle.Back)
+        Tween(Card, 0.38, {GroupTransparency = 0, Position = UDim2.fromScale(0.5, 0.5)}, Enum.EasingStyle.Exponential)
         return {Close = function() Close() end}
     end
 
@@ -5184,20 +5772,13 @@ MeizuLibrary.CreateWindow = function(a, b)
         end
     end))
 
-    --// ==================== NÚT NỔI — LIQUID GLASS (kiểu iOS 26) ====================
-    -- Roblox không blur được nền phía sau UI nên "kính lỏng" được dựng bằng nhiều lớp:
-    --   Shadow  -> Glass (thân kính ám màu + lens + caustic + gloss + glint + logo) -> RimB / RimA (viền sáng)
-    -- Viền sáng là UIStroke + UIGradient lệch hướng, lắc nhẹ như ánh sáng đổi góc khi nghiêng kính.
-    -- Chạm: co lại như giọt chất lỏng rồi bung ra (Elastic), gợn sóng tại điểm chạm, logo phóng đại như thấu kính.
-    -- Bật/tắt UI: thân kính "nhún" (squash & stretch). Kéo: kính được nhấc lên, bóng đổ rộng hơn.
+    --// ==================== NÚT NỔI — LIQUID GLASS LITE (v3.3: bỏ CanvasGroup & vòng lặp nặng) ====================
     if config.ToggleUIButton ~= false then
         local RADIUS = TOGGLE_BUTTON_RADIUS or 12
-        local GLASS = (TOGGLE_BUTTON_STYLE ~= "Classic")
         local BTN_W = (TOGGLE_BUTTON_SIZE.X.Offset > 0) and TOGGLE_BUTTON_SIZE.X.Offset or 50
         local BTN_H = (TOGGLE_BUTTON_SIZE.Y.Offset > 0) and TOGGLE_BUTTON_SIZE.Y.Offset or 50
         local WHITE = Color3.fromRGB(255, 255, 255)
 
-        -- Neo ở TÂM nút để phóng to / nhún không bị lệch. TOGGLE_BUTTON_POSITION vẫn hiểu là góc trên-trái.
         local P0 = TOGGLE_BUTTON_POSITION
         local ToggleBtn = New("Frame", {
             Name = "ToggleButton",
@@ -5209,18 +5790,16 @@ MeizuLibrary.CreateWindow = function(a, b)
         })
         local BtnScale = New("UIScale", {Scale = 0, Parent = ToggleBtn})
 
-        -- Bóng đổ mềm bên dưới (nhấc lên khi kéo)
         local BtnShadow = New("ImageLabel", {
             Name = "Shadow", BackgroundTransparency = 1,
             AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 4),
-            Size = UDim2.new(1, 36, 1, 36),
+            Size = UDim2.new(1, 32, 1, 32),
             Image = "rbxassetid://6014261993", ImageColor3 = Color3.fromRGB(0, 0, 0),
-            ImageTransparency = 0.5, ScaleType = Enum.ScaleType.Slice,
+            ImageTransparency = 0.52, ScaleType = Enum.ScaleType.Slice,
             SliceCenter = Rect.new(49, 49, 450, 450),
             ZIndex = 148, Parent = ToggleBtn,
         })
 
-        -- Vòng sóng lan ra khi UI đang ẩn (gợi ý bấm vào)
         local PulseRing = New("Frame", {
             Name = "PulseRing", BackgroundTransparency = 1, BorderSizePixel = 0,
             AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
@@ -5230,167 +5809,72 @@ MeizuLibrary.CreateWindow = function(a, b)
         local PulseStroke = New("UIStroke", {Color = MeizuLibrary.Accent, Thickness = 2, Transparency = 1, Parent = PulseRing})
         RegisterAccent(PulseStroke, "Color")
 
-        -- Shape: khối chịu hiệu ứng nhún (squash & stretch) — chứa kính + các viền
         local Shape = New("Frame", {
             Name = "Shape", BackgroundTransparency = 1, BorderSizePixel = 0,
             AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
             Size = UDim2.fromScale(1, 1), ZIndex = 151, Parent = ToggleBtn,
         })
-        -- CanvasGroup: bo góc + cắt mọi lớp bên trong theo đúng hình dạng nút
-        local Glass = New("CanvasGroup", {
+
+        -- Dùng Frame + ClipsDescendants thay cho CanvasGroup để tiết kiệm GPU/VRAM
+        local Glass = New("Frame", {
             Name = "Glass",
-            BackgroundColor3 = T("Sidebar"), BackgroundTransparency = GLASS and 1 or 0,
-            BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), ZIndex = 1, Parent = Shape,
+            BackgroundColor3 = T("Sidebar"), BackgroundTransparency = 1,
+            ClipsDescendants = true, BorderSizePixel = 0,
+            Size = UDim2.fromScale(1, 1), ZIndex = 1, Parent = Shape,
         })
         New("UICorner", {CornerRadius = UDim.new(0, RADIUS), Parent = Glass})
-        if not GLASS then Register(Glass, {BackgroundColor3 = "Sidebar"}) end
 
-        -- Viền: UIStroke + UIGradient (gradient đặt trong stroke thì chỉ áp lên viền)
-        local function MakeRim(name, thickness, color, seq, rotation, z)
-            local rim = New("Frame", {
-                Name = name, BackgroundTransparency = 1, BorderSizePixel = 0,
-                Size = UDim2.fromScale(1, 1), ZIndex = z, Parent = Shape,
-            })
-            New("UICorner", {CornerRadius = UDim.new(0, RADIUS), Parent = rim})
-            local stroke = New("UIStroke", {Color = color, Thickness = thickness, Transparency = 0, Parent = rim})
-            local grad = New("UIGradient", {Rotation = rotation, Transparency = seq, Parent = stroke})
-            return stroke, grad
-        end
+        -- 1) Thân kính (gradient dọc nhẹ)
+        local Body = New("Frame", {
+            Name = "Body", BackgroundColor3 = MeizuLibrary.GlassTint or TOGGLE_BUTTON_GLASS_TINT,
+            BackgroundTransparency = 0, Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, ZIndex = 1, Parent = Glass,
+        })
+        New("UICorner", {CornerRadius = UDim.new(0, RADIUS), Parent = Body})
+        local BodyGrad = New("UIGradient", {
+            Rotation = 90,
+            Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 0.45)}),
+            Parent = Body,
+        })
 
-        local Sheen, Glint, LogoGlow, GradA, GradB
+        -- 2) Ánh sáng trên (specular sheen)
+        local Sheen = New("Frame", {
+            Name = "Sheen", BackgroundColor3 = WHITE, BackgroundTransparency = 0.42,
+            Position = UDim2.fromScale(0, 0), Size = UDim2.fromScale(1, 0.55),
+            BorderSizePixel = 0, ZIndex = 3, Parent = Glass,
+        })
+        New("UIGradient", {
+            Rotation = 90,
+            Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 1)}),
+            Parent = Sheen,
+        })
 
-        if GLASS then
-            -- 1) Thân kính: ám màu, trong hơn ở phía trên và đậm dần xuống đáy.
-            --    Toàn bộ độ trong suốt đặt trong gradient (nền = 0) nên không phụ thuộc cách Roblox cộng
-            --    BackgroundTransparency với UIGradient.
-            local glassT = math.clamp(TOGGLE_BUTTON_GLASS_ALPHA, 0, 1)
-            local Body = New("Frame", {
-                Name = "Body", BackgroundColor3 = TOGGLE_BUTTON_GLASS_TINT, BackgroundTransparency = 0,
-                Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, ZIndex = 1, Parent = Glass,
-            })
-            New("UIGradient", {
-                Rotation = 90,
-                Transparency = NumberSequence.new({
-                    NumberSequenceKeypoint.new(0, 1 - (1 - glassT) * 0.84), NumberSequenceKeypoint.new(1, glassT)}),
-                Parent = Body,
-            })
+        -- 3) Caustic đáy theo màu Accent
+        local Caustic = New("Frame", {
+            Name = "Caustic", BackgroundColor3 = MeizuLibrary.Accent,
+            AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.fromScale(1, 0.5),
+            BorderSizePixel = 0, ZIndex = 2, Parent = Glass,
+        })
+        RegisterAccent(Caustic, "BackgroundColor3", 1.12)
+        New("UIGradient", {
+            Rotation = 90,
+            Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0.78)}),
+            Parent = Caustic,
+        })
 
-            -- 2) Thấu kính: ánh sáng chiếu chéo từ góc trên-trái
-            local Lens = New("Frame", {
-                Name = "Lens", BackgroundColor3 = WHITE,
-                Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, ZIndex = 2, Parent = Glass,
-            })
-            New("UIGradient", {
-                Rotation = 45,
-                Transparency = NumberSequence.new({
-                    NumberSequenceKeypoint.new(0, 0.82), NumberSequenceKeypoint.new(0.5, 0.95), NumberSequenceKeypoint.new(1, 1)}),
-                Parent = Lens,
-            })
+        -- 4) Một viền sáng duy nhất với gradient chéo (nhẹ hơn gấp 3 lần so với RimA + RimB + InnerEdge)
+        local RimFrame = New("Frame", {
+            Name = "Rim", BackgroundTransparency = 1, BorderSizePixel = 0,
+            Size = UDim2.fromScale(1, 1), ZIndex = 5, Parent = Shape,
+        })
+        New("UICorner", {CornerRadius = UDim.new(0, RADIUS), Parent = RimFrame})
+        local RimStroke = New("UIStroke", {Color = WHITE, Thickness = 1.4, Transparency = 0, Parent = RimFrame})
+        local RimGrad = New("UIGradient", {
+            Rotation = 30,
+            Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.12), NumberSequenceKeypoint.new(0.5, 0.85), NumberSequenceKeypoint.new(1, 0.2)}),
+            Parent = RimStroke,
+        })
 
-            -- 3) Caustic: ánh sáng màu accent xuyên qua kính, tụ ở đáy (đổi màu theo accent / rainbow)
-            local Caustic = New("Frame", {
-                Name = "Caustic", BackgroundColor3 = MeizuLibrary.Accent,
-                AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.fromScale(1, 0.62),
-                BorderSizePixel = 0, ZIndex = 3, Parent = Glass,
-            })
-            RegisterAccent(Caustic, "BackgroundColor3", 1.12)
-            New("UIGradient", {
-                Rotation = 90,
-                Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0.76)}),
-                Parent = Caustic,
-            })
-
-            -- 4) Quầng sáng sau logo (thở nhẹ)
-            LogoGlow = New("ImageLabel", {
-                Name = "LogoGlow", BackgroundTransparency = 1,
-                AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-                Size = UDim2.new(1, 40, 1, 40),
-                Image = "rbxassetid://6014261993", ImageColor3 = MeizuLibrary.Accent, ImageTransparency = 0.72,
-                ScaleType = Enum.ScaleType.Slice, SliceCenter = Rect.new(49, 49, 450, 450),
-                ZIndex = 4, Parent = Glass,
-            })
-            RegisterAccent(LogoGlow, "ImageColor3")
-
-            -- 5) Gloss nửa trên: tràn hết chiều ngang, được CanvasGroup cắt theo hình nút nên chảy liền với viền
-            --    (sáng lên khi chạm / hover)
-            Sheen = New("Frame", {
-                Name = "Sheen", BackgroundColor3 = WHITE, BackgroundTransparency = 0.35,
-                Position = UDim2.fromScale(0, 0), Size = UDim2.fromScale(1, 0.58),
-                BorderSizePixel = 0, ZIndex = 6, Parent = Glass,
-            })
-            New("UIGradient", {
-                Rotation = 90,
-                Transparency = NumberSequence.new({
-                    NumberSequenceKeypoint.new(0, 0.66), NumberSequenceKeypoint.new(0.55, 0.88), NumberSequenceKeypoint.new(1, 1)}),
-                Parent = Sheen,
-            })
-
-            -- 6) Vệt sáng quét ngang định kỳ
-            Glint = New("Frame", {
-                Name = "Glint", BackgroundColor3 = WHITE,
-                AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(-0.5, 0, 0.5, 0),
-                Size = UDim2.new(0.3, 0, 1.7, 0), Rotation = 22,
-                BorderSizePixel = 0, ZIndex = 7, Parent = Glass,
-            })
-            New("UIGradient", {
-                Transparency = NumberSequence.new({
-                    NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.7), NumberSequenceKeypoint.new(1, 1)}),
-                Parent = Glint,
-            })
-
-            -- 7) Chấm phản chiếu góc trên-trái + vệt sáng bật lại ở đáy
-            local Spec = New("Frame", {
-                Name = "Spec", BackgroundColor3 = WHITE, BackgroundTransparency = 0.3,
-                AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.24, 0.17),
-                Size = UDim2.fromOffset(9, 3), Rotation = -28,
-                BorderSizePixel = 0, ZIndex = 8, Parent = Glass,
-            })
-            New("UICorner", {CornerRadius = UDim.new(1, 0), Parent = Spec})
-            local BottomGlint = New("Frame", {
-                Name = "BottomGlint", BackgroundColor3 = WHITE,
-                AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -3), Size = UDim2.new(0.56, 0, 0, 2),
-                BorderSizePixel = 0, ZIndex = 8, Parent = Glass,
-            })
-            New("UICorner", {CornerRadius = UDim.new(1, 0), Parent = BottomGlint})
-            New("UIGradient", {
-                Transparency = NumberSequence.new({
-                    NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.55), NumberSequenceKeypoint.new(1, 1)}),
-                Parent = BottomGlint,
-            })
-
-            -- 8) Mép trong của tấm kính (độ dày). UIStroke vẽ BÊN NGOÀI khung nên khung phải thu vào 2px,
-            --    nếu không vòng viền sẽ nằm ngoài CanvasGroup và bị cắt mất.
-            local InnerEdge = New("Frame", {
-                Name = "InnerEdge", BackgroundTransparency = 1,
-                AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-                Size = UDim2.new(1, -4, 1, -4),
-                BorderSizePixel = 0, ZIndex = 9, Parent = Glass,
-            })
-            New("UICorner", {CornerRadius = UDim.new(0, math.max(RADIUS - 2, 2)), Parent = InnerEdge})
-            local InnerStroke = New("UIStroke", {Color = WHITE, Thickness = 1.5, Transparency = 0, Parent = InnerEdge})
-            New("UIGradient", {
-                Rotation = 45,
-                Transparency = NumberSequence.new({
-                    NumberSequenceKeypoint.new(0, 0.78), NumberSequenceKeypoint.new(0.5, 0.96), NumberSequenceKeypoint.new(1, 0.72)}),
-                Parent = InnerStroke,
-            })
-
-            -- 9) Viền ngoài: RimB (ánh accent, bù với RimA) + RimA (viền trắng sáng lệch hướng)
-            local StrokeB
-            StrokeB, GradB = MakeRim("RimB", 1, MeizuLibrary.Accent, NumberSequence.new({
-                NumberSequenceKeypoint.new(0, 0.95), NumberSequenceKeypoint.new(0.5, 0.35), NumberSequenceKeypoint.new(1, 0.95)}), 235, 2)
-            RegisterAccent(StrokeB, "Color", 1.35)
-            local _, gradA = MakeRim("RimA", 1.5, WHITE, NumberSequence.new({
-                NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(0.25, 0.6), NumberSequenceKeypoint.new(0.5, 0.88),
-                NumberSequenceKeypoint.new(0.75, 0.6), NumberSequenceKeypoint.new(1, 0.1)}), 20, 3)
-            GradA = gradA
-        else
-            -- Kiểu Classic: nền đặc + viền accent như bản cũ
-            local classicStroke = MakeRim("Rim", 1.5, MeizuLibrary.Accent, NumberSequence.new(0.25), 0, 3)
-            RegisterAccent(classicStroke, "Color")
-        end
-
-        -- Logo (giữ nguyên cơ chế cũ: PNG cố định, nếu tải lỗi thì hiện chữ "M")
         IconWrap = New("Frame", {
             Name = "IconWrap", BackgroundTransparency = 1,
             AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
@@ -5420,56 +5904,62 @@ MeizuLibrary.CreateWindow = function(a, b)
             end
         end)
 
-        --// ---- Hoạt ảnh lặp: viền lắc nhẹ như ánh sáng đổi góc, quầng sáng logo thở (tắt được bằng Chế độ tiết kiệm) ----
-        local loopTweens = {}
-        local function Loop(obj, props, time, delayTime)
-            local okL, tw = pcall(function()
-                local t = TweenService:Create(obj,
-                    TweenInfo.new(time, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true, delayTime or 0),
-                    props)
-                t:Play()
-                return t
-            end)
-            if okL and tw then table.insert(loopTweens, tw) end
-        end
-        local function StartLoops()
-            if not GLASS then return end
-            if GradA then Loop(GradA, {Rotation = 80}, 4.2) end
-            if GradB then Loop(GradB, {Rotation = 175}, 5.6, 0.4) end
-            if LogoGlow then Loop(LogoGlow, {ImageTransparency = 0.58}, 2.6) end
-        end
-        local function StopLoops()
-            for _, tw in ipairs(loopTweens) do pcall(function() tw:Cancel() end) end
-            loopTweens = {}
-            if GradA then GradA.Rotation = 35 end
-            if GradB then GradB.Rotation = 205 end
-            if LogoGlow then LogoGlow.ImageTransparency = 0.66 end
-        end
-        if not MeizuLibrary.PerfMode then StartLoops() end
-        OnPerfChange(function(perf) if perf then StopLoops() else StartLoops() end end)
+        local function UpdateToggleVisuals()
+            if not ToggleBtn.Parent then return end
+            local style = MeizuLibrary.ToggleStyle or "LiquidGlass"
+            local isGlass = (style == "LiquidGlass")
+            local isMinimal = (style == "Minimal")
+            local glassT = math.clamp(MeizuLibrary.GlassAlpha or TOGGLE_BUTTON_GLASS_ALPHA, 0.05, 0.9)
+            local tint = MeizuLibrary.GlassTint or TOGGLE_BUTTON_GLASS_TINT
 
-        if GLASS then
-            task.spawn(function()      -- vệt sáng quét ngang mỗi ~5 giây
-                task.wait(1.2)
-                while ToggleBtn.Parent and not MeizuLibrary.Destroyed do
-                    if Glint and Glint.Parent and not MeizuLibrary.PerfMode then
-                        Glint.Position = UDim2.new(-0.5, 0, 0.5, 0)
-                        Tween(Glint, 0.9, {Position = UDim2.new(1.5, 0, 0.5, 0)}, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
-                    end
-                    task.wait(4.5 + math.random() * 2)
-                end
-            end)
-        end
+            Body.Visible = not isMinimal
+            Sheen.Visible = isGlass
+            Caustic.Visible = isGlass
+            BtnShadow.Visible = not isMinimal
 
-        task.spawn(function()          -- sóng lan khi UI đang ẩn
+            if isGlass then
+                Body.BackgroundColor3 = tint
+                Body.BackgroundTransparency = 0
+                BodyGrad.Enabled = true
+                BodyGrad.Transparency = NumberSequence.new({
+                    NumberSequenceKeypoint.new(0, 1 - (1 - glassT) * 0.85),
+                    NumberSequenceKeypoint.new(1, glassT),
+                })
+                RimStroke.Color = WHITE
+                RimStroke.Thickness = 1.4
+                RimStroke.Transparency = 0
+                RimGrad.Enabled = true
+            elseif style == "Classic" then
+                Body.BackgroundColor3 = T("Sidebar")
+                Body.BackgroundTransparency = 0
+                BodyGrad.Enabled = false
+                RimStroke.Color = MeizuLibrary.Accent
+                RimStroke.Thickness = 1.5
+                RimStroke.Transparency = 0.25
+                RimGrad.Enabled = false
+            else -- Minimal
+                RimStroke.Color = MeizuLibrary.Accent
+                RimStroke.Thickness = 1.5
+                RimStroke.Transparency = 0.45
+                RimGrad.Enabled = false
+            end
+        end
+        MeizuLibrary._UpdateToggleVisuals = UpdateToggleVisuals
+        OnThemeChange(UpdateToggleVisuals)
+        OnAccentChange(function()
+            if MeizuLibrary.ToggleStyle ~= "LiquidGlass" then UpdateToggleVisuals() end
+        end)
+        UpdateToggleVisuals()
+
+        task.spawn(function()          -- sóng lan nhẹ khi UI đang ẩn
             while ToggleBtn.Parent and not MeizuLibrary.Destroyed do
-                if not isOpen and PulseRing.Parent and not MeizuLibrary.PerfMode then
+                if not isOpen and PulseRing.Parent and not MeizuLibrary.PerfMode and MeizuLibrary.ToggleStyle ~= "Minimal" then
                     PulseRing.Size = UDim2.fromOffset(BTN_W, BTN_H)
-                    PulseStroke.Transparency = 0.35
-                    Tween(PulseRing, 1.2, {Size = UDim2.fromOffset(BTN_W + 34, BTN_H + 34)}, Enum.EasingStyle.Quad)
-                    Tween(PulseStroke, 1.2, {Transparency = 1}, Enum.EasingStyle.Quad)
+                    PulseStroke.Transparency = 0.4
+                    Tween(PulseRing, 1.1, {Size = UDim2.fromOffset(BTN_W + 30, BTN_H + 30)}, Enum.EasingStyle.Quad)
+                    Tween(PulseStroke, 1.1, {Transparency = 1}, Enum.EasingStyle.Quad)
                 end
-                task.wait(2.2)
+                task.wait(2.4)
             end
         end)
 
@@ -5483,27 +5973,27 @@ MeizuLibrary.CreateWindow = function(a, b)
             elseif hovering and not dragging then
                 Tween(BtnScale, 0.25, {Scale = target}, Enum.EasingStyle.Back)
             else
-                Tween(BtnScale, 0.6, {Scale = target}, Enum.EasingStyle.Elastic)     -- bung ra như giọt chất lỏng
+                Tween(BtnScale, 0.55, {Scale = target}, Enum.EasingStyle.Elastic)
             end
             local magnify = (pressed or dragging)
-            Tween(LogoScale, magnify and 0.12 or 0.4, {Scale = magnify and 1.14 or 1},
-                magnify and Enum.EasingStyle.Quad or Enum.EasingStyle.Back)           -- logo phóng đại như thấu kính
-            if Sheen then
-                Tween(Sheen, 0.2, {BackgroundTransparency = (pressed or hovering or dragging) and 0.05 or 0.35})
+            Tween(LogoScale, magnify and 0.12 or 0.38, {Scale = magnify and 1.14 or 1},
+                magnify and Enum.EasingStyle.Quad or Enum.EasingStyle.Back)
+            if Sheen.Visible then
+                Tween(Sheen, 0.18, {BackgroundTransparency = (pressed or hovering or dragging) and 0.12 or 0.42})
             end
         end
 
         local function Lift(on)
-            Tween(BtnShadow, 0.25, {
-                Size = on and UDim2.new(1, 56, 1, 56) or UDim2.new(1, 36, 1, 36),
-                Position = on and UDim2.new(0.5, 0, 0.5, 9) or UDim2.new(0.5, 0, 0.5, 4),
-                ImageTransparency = on and 0.32 or 0.5,
+            if not BtnShadow.Visible then return end
+            Tween(BtnShadow, 0.22, {
+                Size = on and UDim2.new(1, 48, 1, 48) or UDim2.new(1, 32, 1, 32),
+                Position = on and UDim2.new(0.5, 0, 0.5, 8) or UDim2.new(0.5, 0, 0.5, 4),
+                ImageTransparency = on and 0.34 or 0.52,
             })
         end
 
-        -- Gợn sóng tại điểm chạm (bị cắt gọn trong hình dạng nút nhờ CanvasGroup)
         local function WaterRipple(input)
-            if not GLASS or not Glass.Parent then return end
+            if MeizuLibrary.PerfMode or MeizuLibrary.ToggleStyle ~= "LiquidGlass" or not Glass.Parent then return end
             local sc = math.max(BtnScale.Scale, 0.2)
             local p = (PointerPos(input) - Glass.AbsolutePosition) / sc
             local ring = New("Frame", {
@@ -5512,13 +6002,10 @@ MeizuLibrary.CreateWindow = function(a, b)
                 Size = UDim2.fromOffset(6, 6), BorderSizePixel = 0, ZIndex = 20, Parent = Glass,
             })
             New("UICorner", {CornerRadius = UDim.new(1, 0), Parent = ring})
-            local ringStroke = New("UIStroke", {Color = WHITE, Thickness = 1.5, Transparency = 0.35, Parent = ring})
-            Tween(ring, 0.65, {Size = UDim2.fromOffset(BTN_W * 2.2, BTN_W * 2.2), BackgroundTransparency = 1}, Enum.EasingStyle.Quad)
-            Tween(ringStroke, 0.65, {Transparency = 1}, Enum.EasingStyle.Quad)
-            task.delay(0.7, function() if ring then ring:Destroy() end end)
+            Tween(ring, 0.55, {Size = UDim2.fromOffset(BTN_W * 2.1, BTN_W * 2.1), BackgroundTransparency = 1}, Enum.EasingStyle.Quad)
+            task.delay(0.6, function() if ring then ring:Destroy() end end)
         end
 
-        -- Giữ nguyên cả nút trong màn hình
         local function ClampButton(pos)
             local vp = ScreenGui.AbsoluteSize
             if vp.X <= 0 or vp.Y <= 0 then return pos end
@@ -5533,21 +6020,20 @@ MeizuLibrary.CreateWindow = function(a, b)
             ToggleBtn.Position = ClampButton(ToggleBtn.Position)
         end))
 
-        --// ---- Hít vào mép màn hình (kiểu AssistiveTouch) + tuỳ chọn thu nửa khi không dùng ----
         local docked, dockToken = false, 0
         local function SetDocked(on)
             if on == docked then return end
             local vp = ScreenGui.AbsoluteSize
             local pos = ToggleBtn.Position
             local cx = vp.X * pos.X.Scale + pos.X.Offset
-            local dir = (cx < vp.X / 2) and -1 or 1                      -- thò ra phía mép gần nhất
+            local dir = (cx < vp.X / 2) and -1 or 1
             docked = on
             Tween(ToggleBtn, 0.35, {Position = UDim2.new(pos.X.Scale, pos.X.Offset + BTN_W * 0.42 * dir * (on and 1 or -1),
                 pos.Y.Scale, pos.Y.Offset)}, Enum.EasingStyle.Quint)
-            Tween(Glass, 0.35, {GroupTransparency = on and 0.4 or 0})
+            Tween(BtnScale, 0.35, {Scale = on and 0.88 or 1})
         end
         local function ScheduleDock()
-            if not TOGGLE_BUTTON_DOCK then return end
+            if not MeizuLibrary.ToggleDock then return end
             dockToken = dockToken + 1
             local token = dockToken
             task.delay(3, function()
@@ -5560,8 +6046,11 @@ MeizuLibrary.CreateWindow = function(a, b)
             dockToken = dockToken + 1
             SetDocked(false)
         end
+        MeizuLibrary._UpdateToggleDock = function()
+            if MeizuLibrary.ToggleDock then ScheduleDock() else Undock() end
+        end
         local function SnapToEdge()
-            if not TOGGLE_BUTTON_SNAP then ScheduleDock() return end
+            if not MeizuLibrary.ToggleSnap then ScheduleDock() return end
             local vp = ScreenGui.AbsoluteSize
             if vp.X <= 0 or vp.Y <= 0 then return end
             local pos = ToggleBtn.Position
@@ -5570,7 +6059,7 @@ MeizuLibrary.CreateWindow = function(a, b)
             local hw, hh, margin = BTN_W / 2, BTN_H / 2, 10
             local tx = (cx < vp.X / 2) and (hw + margin) or (vp.X - hw - margin)
             local ty = math.clamp(cy, hh + margin, math.max(vp.Y - hh - margin, hh + margin))
-            Tween(ToggleBtn, 0.55, {Position = UDim2.new(pos.X.Scale, pos.X.Offset + (tx - cx),
+            Tween(ToggleBtn, 0.5, {Position = UDim2.new(pos.X.Scale, pos.X.Offset + (tx - cx),
                 pos.Y.Scale, pos.Y.Offset + (ty - cy))}, Enum.EasingStyle.Back)
             ScheduleDock()
         end
@@ -5657,7 +6146,7 @@ MeizuLibrary.CreateWindow = function(a, b)
     end
 
 
-    --// ==================== WATERMARK (FPS / PING / GIỜ) — thanh kính nổi, kéo được ====================
+    --// ==================== WATERMARK (FPS / PING / GIỜ) — thanh kính nổi nhẹ, kéo được ====================
     do
         local WM_H = 30
         local WHITE = Color3.fromRGB(255, 255, 255)
@@ -5667,26 +6156,27 @@ MeizuLibrary.CreateWindow = function(a, b)
             Size = UDim2.fromOffset(200, WM_H), Visible = false, ZIndex = 140, Parent = ScreenGui,
         })
         local WMScale = New("UIScale", {Scale = 0.9, Parent = WM})
-        local WMGlass = New("CanvasGroup", {
-            Name = "Glass", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1),
-            BorderSizePixel = 0, ZIndex = 1, Parent = WM,
+        local WMGlass = New("Frame", {
+            Name = "Glass", BackgroundTransparency = 1, ClipsDescendants = true,
+            Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, ZIndex = 1, Parent = WM,
         })
         New("UICorner", {CornerRadius = UDim.new(1, 0), Parent = WMGlass})
         local WMBody = New("Frame", {
-            BackgroundColor3 = TOGGLE_BUTTON_GLASS_TINT, Size = UDim2.fromScale(1, 1),
+            BackgroundColor3 = MeizuLibrary.GlassTint or TOGGLE_BUTTON_GLASS_TINT, Size = UDim2.fromScale(1, 1),
             BorderSizePixel = 0, ZIndex = 1, Parent = WMGlass,
         })
+        New("UICorner", {CornerRadius = UDim.new(1, 0), Parent = WMBody})
         New("UIGradient", {
             Rotation = 90,
-            Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0.36)}),
+            Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(1, 0.32)}),
             Parent = WMBody,
         })
         local WMSheen = New("Frame", {
-            BackgroundColor3 = WHITE, Size = UDim2.fromScale(1, 0.55), BorderSizePixel = 0, ZIndex = 2, Parent = WMGlass,
+            BackgroundColor3 = WHITE, Size = UDim2.fromScale(1, 0.5), BorderSizePixel = 0, ZIndex = 2, Parent = WMGlass,
         })
         New("UIGradient", {
             Rotation = 90,
-            Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.78), NumberSequenceKeypoint.new(1, 1)}),
+            Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(1, 1)}),
             Parent = WMSheen,
         })
         local WMDot = New("Frame", {
@@ -5699,16 +6189,11 @@ MeizuLibrary.CreateWindow = function(a, b)
             BackgroundTransparency = 1, Position = UDim2.new(0, 28, 0, 0), Size = UDim2.new(1, -38, 1, 0),
             TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Left, Text = "", ZIndex = 5, Parent = WMGlass,
         }, "Medium", 12)
-        -- Viền sáng
-        local WMRim = New("Frame", {
-            BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, ZIndex = 6, Parent = WM,
-        })
-        New("UICorner", {CornerRadius = UDim.new(1, 0), Parent = WMRim})
-        local WMStroke = New("UIStroke", {Color = WHITE, Thickness = 1.2, Transparency = 0, Parent = WMRim})
+        local WMStroke = New("UIStroke", {Color = WHITE, Thickness = 1.2, Transparency = 0, Parent = WMGlass})
         New("UIGradient", {
             Rotation = 20,
             Transparency = NumberSequence.new({
-                NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(0.5, 0.88), NumberSequenceKeypoint.new(1, 0.25)}),
+                NumberSequenceKeypoint.new(0, 0.18), NumberSequenceKeypoint.new(0.5, 0.86), NumberSequenceKeypoint.new(1, 0.28)}),
             Parent = WMStroke,
         })
 
@@ -5832,6 +6317,16 @@ MeizuLibrary.CreateWindow = function(a, b)
             Title = "Accent Color", Default = MeizuLibrary._UserAccent or MeizuLibrary.Accent,
             Callback = function(c) MeizuLibrary:SetAccent(c) end,
         })
+        local accentPresetDD = Appearance:CreateDropdown({
+            Title = "Accent Preset", Options = MeizuLibrary.AccentPresetOrder, Default = "Azure",
+            Callback = function(name)
+                local c = MeizuLibrary.AccentPresets[name]
+                if c then
+                    MeizuLibrary:SetAccent(c)
+                    if accentPicker then pcall(accentPicker.Set, c) end
+                end
+            end,
+        })
         local rainbowToggle = Appearance:CreateToggle({
             Title = "Rainbow Accent", Default = false,
             Callback = function(v) MeizuLibrary:SetRainbow(v) end,
@@ -5839,6 +6334,40 @@ MeizuLibrary.CreateWindow = function(a, b)
         local fontDD = Appearance:CreateDropdown({
             Title = "Font", Options = MeizuLibrary.FontOrder, Default = MeizuLibrary.FontName,
             Callback = function(v) if v then MeizuLibrary:SetFont(v) end end,
+        })
+        local cornerSeg = Appearance:CreateSegmented({
+            Title = "Corner Style", Options = {"Sharp", "Default", "Round"}, Default = MeizuLibrary.CornerPreset,
+            Callback = function(v) MeizuLibrary:SetCornerPreset(v) end,
+        })
+        local gradBorderToggle = Appearance:CreateToggle({
+            Title = "Gradient Borders", Description = "Accent glow gradient on borders",
+            Default = MeizuLibrary.GradientBorders,
+            Callback = function(v) MeizuLibrary:SetGradientBorders(v) end,
+        })
+        local animSlider = Appearance:CreateSlider({
+            Title = "Animation Speed", Min = 50, Max = 200, Increment = 10, Suffix = "%",
+            Default = math.floor((MeizuLibrary.AnimSpeed or 1) * 100 + 0.5),
+            Callback = function(v) MeizuLibrary:SetAnimSpeed(v / 100) end,
+        })
+        local cineBgToggle = Appearance:CreateToggle({
+            Title = "Cinematic Backdrop", Description = "Aurora glow, top bevel and luxury watermark",
+            Default = MeizuLibrary.CinematicBg,
+            Callback = function(v) MeizuLibrary:SetCinematicBg(v) end,
+        })
+        local cineSweepToggle = Appearance:CreateToggle({
+            Title = "Light Sweep Effect",
+            Default = MeizuLibrary.CinematicSweep,
+            Callback = function(v) MeizuLibrary:SetCinematicSweep(v) end,
+        })
+        local particleToggle = Appearance:CreateToggle({
+            Title = "Ambient Particles",
+            Default = MeizuLibrary.AmbientParticles,
+            Callback = function(v) MeizuLibrary:SetAmbientParticles(v) end,
+        })
+        local bgPowerSlider = Appearance:CreateSlider({
+            Title = "Backdrop Intensity", Min = 20, Max = 100, Increment = 5, Suffix = "%",
+            Default = math.floor((MeizuLibrary.BackdropIntensity or 0.65) * 100 + 0.5),
+            Callback = function(v) MeizuLibrary:SetBackdropIntensity(v / 100) end,
         })
         local scaleSlider = Appearance:CreateSlider({
             Title = "UI Scale", Min = 70, Max = 120, Increment = 5, Suffix = "%",
@@ -5849,6 +6378,11 @@ MeizuLibrary.CreateWindow = function(a, b)
             Title = "Glass Window", Description = "Slightly transparent window surfaces",
             Default = MeizuLibrary.GlassWindow,
             Callback = function(v) MeizuLibrary:SetGlassWindow(v) end,
+        })
+        local glassOpacitySlider = Appearance:CreateSlider({
+            Title = "Glass Opacity", Min = 5, Max = 50, Increment = 5, Suffix = "%",
+            Default = math.floor((MeizuLibrary.GlassSurfaceAlpha or GLASS_SURFACE_ALPHA) * 100 + 0.5),
+            Callback = function(v) MeizuLibrary:SetGlassOpacity(v / 100) end,
         })
         local blurToggle = Appearance:CreateToggle({
             Title = "Background Blur", Description = "Blur the game behind the UI while it is open",
@@ -5868,7 +6402,7 @@ MeizuLibrary.CreateWindow = function(a, b)
             Title = "Compact sidebar", Default = not Window:IsRailExpanded(),
             Callback = function(v) Window:SetRailExpanded(not v) end,
         })
-        local soundToggle, langDD, wmToggle, autoSaveToggle, autoLoadToggle
+        local soundToggle, langDD, wmToggle, notifPosDD, notifDurSlider, btnStyleSeg, btnTintPicker, btnAlphaSlider, btnSnapToggle, btnDockToggle, autoSaveToggle, autoLoadToggle
         local function ResetAppearance()
             MeizuLibrary:ResetAppearance()
             Window:SetRailExpanded(true)
@@ -5878,11 +6412,26 @@ MeizuLibrary.CreateWindow = function(a, b)
             accentPicker.Set(MeizuLibrary._UserAccent or MeizuLibrary.Accent)
             rainbowToggle.Set(false)
             fontDD.Set(MeizuLibrary.FontName)
+            cornerSeg.Set("Default")
+            gradBorderToggle.Set(true)
+            animSlider.Set(100)
+            cineBgToggle.Set(true)
+            cineSweepToggle.Set(true)
+            particleToggle.Set(true)
+            bgPowerSlider.Set(65)
             scaleSlider.Set(100)
             glassToggle.Set(false)
+            glassOpacitySlider.Set(math.floor(GLASS_SURFACE_ALPHA * 100 + 0.5))
             blurToggle.Set(false)
             blurSlider.Set(DEFAULT_BLUR_SIZE)
             perfToggle.Set(false)
+            if btnStyleSeg then btnStyleSeg.Set(TOGGLE_BUTTON_STYLE) end
+            if btnTintPicker then btnTintPicker.Set(TOGGLE_BUTTON_GLASS_TINT) end
+            if btnAlphaSlider then btnAlphaSlider.Set(math.floor(TOGGLE_BUTTON_GLASS_ALPHA * 100 + 0.5)) end
+            if btnSnapToggle then btnSnapToggle.Set(TOGGLE_BUTTON_SNAP) end
+            if btnDockToggle then btnDockToggle.Set(TOGGLE_BUTTON_DOCK) end
+            if notifPosDD then notifPosDD.Set("TopRight") end
+            if notifDurSlider then notifDurSlider.Set(5) end
             if soundToggle then soundToggle.Set(true) end
             MeizuLibrary:Notify({Title = "Appearance", Content = "Appearance has been reset.", Type = "success"})
         end
@@ -5895,6 +6444,30 @@ MeizuLibrary.CreateWindow = function(a, b)
             Title = "Reset Window",
             Description = "Restore the default size and position",
             Callback = function() Window:ResetLayout() end,
+        })
+
+        --// Nút nổi (Liquid Glass)
+        local ToggleSec = SettingsTab:CreateSection("Toggle Button")
+        btnStyleSeg = ToggleSec:CreateSegmented({
+            Title = "Button Style", Options = {"LiquidGlass", "Classic", "Minimal"}, Default = MeizuLibrary.ToggleStyle,
+            Callback = function(v) MeizuLibrary:SetToggleStyle(v) end,
+        })
+        btnTintPicker = ToggleSec:CreateColorPicker({
+            Title = "Glass Tint", Default = MeizuLibrary.GlassTint or TOGGLE_BUTTON_GLASS_TINT,
+            Callback = function(c) MeizuLibrary:SetGlassTint(c) end,
+        })
+        btnAlphaSlider = ToggleSec:CreateSlider({
+            Title = "Button Glass Opacity", Min = 10, Max = 85, Increment = 5, Suffix = "%",
+            Default = math.floor((MeizuLibrary.GlassAlpha or TOGGLE_BUTTON_GLASS_ALPHA) * 100 + 0.5),
+            Callback = function(v) MeizuLibrary:SetGlassAlpha(v / 100) end,
+        })
+        btnSnapToggle = ToggleSec:CreateToggle({
+            Title = "Snap to Edge", Default = MeizuLibrary.ToggleSnap,
+            Callback = function(v) MeizuLibrary:SetToggleSnap(v) end,
+        })
+        btnDockToggle = ToggleSec:CreateToggle({
+            Title = "Auto-Dock", Default = MeizuLibrary.ToggleDock,
+            Callback = function(v) MeizuLibrary:SetToggleDock(v) end,
         })
 
         --// Chung
@@ -5917,6 +6490,15 @@ MeizuLibrary.CreateWindow = function(a, b)
             Title = "Watermark (FPS / Ping)", Description = "Floating glass bar with FPS, ping and clock",
             Default = MeizuLibrary.WatermarkOn,
             Callback = function(v) MeizuLibrary:SetWatermark(v) end,
+        })
+        notifPosDD = General:CreateDropdown({
+            Title = "Notification Position", Options = {"TopRight", "BottomRight", "TopLeft", "BottomLeft"}, Default = MeizuLibrary.NotifPosition,
+            Callback = function(v) if v then MeizuLibrary:SetNotifPosition(v) end end,
+        })
+        notifDurSlider = General:CreateSlider({
+            Title = "Notification Duration", Min = 1, Max = 15, Increment = 1, Suffix = "s",
+            Default = MeizuLibrary.NotifDuration or 5,
+            Callback = function(v) MeizuLibrary:SetNotifDuration(v) end,
         })
 
         --// Cấu hình
@@ -5993,10 +6575,19 @@ MeizuLibrary.CreateWindow = function(a, b)
             Put(fontDD, MeizuLibrary.FontName)
             Put(langDD, MeizuLibrary.Languages[MeizuLibrary.Language])
             Put(rainbowToggle, MeizuLibrary._RainbowConn ~= nil)
+            Put(cornerSeg, MeizuLibrary.CornerPreset)
+            Put(gradBorderToggle, MeizuLibrary.GradientBorders)
+            Put(cineBgToggle, MeizuLibrary.CinematicBg)
+            Put(cineSweepToggle, MeizuLibrary.CinematicSweep)
+            Put(particleToggle, MeizuLibrary.AmbientParticles)
             Put(glassToggle, MeizuLibrary.GlassWindow)
             Put(blurToggle, MeizuLibrary.BlurEnabled)
             Put(perfToggle, MeizuLibrary.PerfMode)
             Put(railToggle, not Window:IsRailExpanded())
+            Put(btnStyleSeg, MeizuLibrary.ToggleStyle)
+            Put(btnSnapToggle, MeizuLibrary.ToggleSnap)
+            Put(btnDockToggle, MeizuLibrary.ToggleDock)
+            Put(notifPosDD, MeizuLibrary.NotifPosition)
             Put(soundToggle, MeizuLibrary.SoundEnabled)
             Put(wmToggle, MeizuLibrary.WatermarkOn)
             Put(autoSaveToggle, MeizuLibrary.AutoSave)
