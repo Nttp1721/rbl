@@ -1,4 +1,4 @@
-
+-- Thanh bên dạng rail (icon-only <-> mở rộng): thiết kế theo Lucian UX/UI Prompt #040 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#040
 --[[
     ███╗   ███╗███████╗██╗███████╗██╗   ██╗
     ████╗ ████║██╔════╝██║██╔════╝╚██╗ ██╔╝
@@ -2196,6 +2196,7 @@ function MeizuLibrary:SetGlassWindow(on)
     local list = self._SurfaceObjs
     PruneList(list)
     for i = 1, #list do pcall(ApplySurface, list[i]) end
+    if self._UpdateBackdrop then self._UpdateBackdrop() end
     self:_SaveUiPrefs()
     if self._SyncSettings then self._SyncSettings() end
 end
@@ -3013,54 +3014,70 @@ MeizuLibrary.CreateWindow = function(a, b)
     function Window:IsRailExpanded() return railExpanded end
     function Window:ToggleRail() Window:SetRailExpanded(not railExpanded) end
 
-    --// ======================== CINEMATIC BACKDROP STAGE (v3.4) ========================
+    --// ======================== CINEMATIC BACKDROP STAGE (v3.4 — Gradient Mesh & Bokeh) ========================
+    -- Toàn bộ ánh sáng nền dùng Frame + UIGradient + UICorner tròn tuyệt đối (không dùng ảnh 9-slice kéo giãn gây viền vuông)
     local Backdrop = New("Frame", {
         Name = "Backdrop", BackgroundTransparency = 1,
         Size = UDim2.fromScale(1, 1), ClipsDescendants = true,
         BorderSizePixel = 0, ZIndex = 1, Parent = Main,
     })
-    local SilkOverlay = New("Frame", {
-        Name = "SilkOverlay", BackgroundColor3 = MeizuLibrary.Accent,
-        BackgroundTransparency = 0.94, Size = UDim2.fromScale(1, 1),
+    local AuroraTop = New("Frame", {
+        Name = "AuroraTop", BackgroundColor3 = MeizuLibrary.Accent,
+        BackgroundTransparency = 0, Size = UDim2.fromScale(1, 1),
         BorderSizePixel = 0, ZIndex = 1, Parent = Backdrop,
     })
-    RegisterAccent(SilkOverlay, "BackgroundColor3")
+    RegisterAccent(AuroraTop, "BackgroundColor3", 1.1)
+    local AuroraTopGrad = New("UIGradient", {
+        Rotation = 220,
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.78),
+            NumberSequenceKeypoint.new(0.35, 0.92),
+            NumberSequenceKeypoint.new(0.75, 1),
+            NumberSequenceKeypoint.new(1, 1),
+        }),
+        Parent = AuroraTop,
+    })
+
+    local AuroraBottom = New("Frame", {
+        Name = "AuroraBottom", BackgroundColor3 = MeizuLibrary.Accent,
+        BackgroundTransparency = 0, Size = UDim2.fromScale(1, 1),
+        BorderSizePixel = 0, ZIndex = 1, Parent = Backdrop,
+    })
+    local AuroraBotGrad = New("UIGradient", {
+        Rotation = 40,
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.84),
+            NumberSequenceKeypoint.new(0.32, 0.95),
+            NumberSequenceKeypoint.new(0.7, 1),
+            NumberSequenceKeypoint.new(1, 1),
+        }),
+        Parent = AuroraBottom,
+    })
+
+    local SilkOverlay = New("Frame", {
+        Name = "SilkOverlay", BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+        BackgroundTransparency = 0, Size = UDim2.fromScale(1, 1),
+        BorderSizePixel = 0, ZIndex = 1, Parent = Backdrop,
+    })
     New("UIGradient", {
         Rotation = 135,
         Transparency = NumberSequence.new({
-            NumberSequenceKeypoint.new(0, 0.25),
-            NumberSequenceKeypoint.new(0.45, 0.92),
+            NumberSequenceKeypoint.new(0, 0.96),
+            NumberSequenceKeypoint.new(0.45, 0.99),
             NumberSequenceKeypoint.new(1, 1),
         }),
         Parent = SilkOverlay,
     })
 
-    local AuroraTop = New("ImageLabel", {
-        Name = "AuroraTop", BackgroundTransparency = 1,
-        AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.86, 0.14),
-        Size = UDim2.fromOffset(520, 420),
-        Image = "rbxassetid://6014261993", ImageColor3 = MeizuLibrary.Accent,
-        ImageTransparency = 0.82, ZIndex = 1, Parent = Backdrop,
-    })
-    RegisterAccent(AuroraTop, "ImageColor3", 1.1)
-
-    local AuroraBottom = New("ImageLabel", {
-        Name = "AuroraBottom", BackgroundTransparency = 1,
-        AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.14, 0.9),
-        Size = UDim2.fromOffset(440, 340),
-        Image = "rbxassetid://6014261993", ImageColor3 = MeizuLibrary.Accent,
-        ImageTransparency = 0.87, ZIndex = 1, Parent = Backdrop,
-    })
-
     local GhostBrand = TextObj("TextLabel", {
         Name = "GhostBrand", BackgroundTransparency = 1,
-        AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -18, 1, -8),
-        Size = UDim2.new(1, -36, 0, 66),
+        AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -20, 1, -10),
+        Size = UDim2.new(1, -40, 0, 62),
         Text = UpperVN(tostring(config.Title or "MEIZU")),
         TextColor3 = T("Text"), TextTransparency = 0.955,
         TextXAlignment = Enum.TextXAlignment.Right, TextYAlignment = Enum.TextYAlignment.Bottom,
         TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 1, Parent = Backdrop,
-    }, "Black", 52)
+    }, "Black", 50)
     Register(GhostBrand, {TextColor3 = "Text"})
 
     local BokehHolder = New("Frame", {
@@ -3070,32 +3087,35 @@ MeizuLibrary.CreateWindow = function(a, b)
     local BokehMotes = {}
     do
         local specs = {
-            {x1 = 0.18, y1 = 0.82, x2 = 0.25, y2 = 0.62, sz = 24, t = 6.5, a = 0.88},
-            {x1 = 0.72, y1 = 0.78, x2 = 0.66, y2 = 0.54, sz = 32, t = 7.8, a = 0.90},
-            {x1 = 0.45, y1 = 0.88, x2 = 0.52, y2 = 0.68, sz = 18, t = 5.6, a = 0.87},
-            {x1 = 0.85, y1 = 0.42, x2 = 0.78, y2 = 0.24, sz = 28, t = 7.2, a = 0.91},
-            {x1 = 0.30, y1 = 0.36, x2 = 0.36, y2 = 0.20, sz = 20, t = 6.2, a = 0.92},
-            {x1 = 0.60, y1 = 0.22, x2 = 0.54, y2 = 0.10, sz = 16, t = 5.4, a = 0.89},
+            {x1 = 0.16, y1 = 0.82, x2 = 0.22, y2 = 0.64, sz = 14, t = 6.5, a = 0.84},
+            {x1 = 0.74, y1 = 0.78, x2 = 0.68, y2 = 0.56, sz = 20, t = 7.8, a = 0.88},
+            {x1 = 0.44, y1 = 0.88, x2 = 0.50, y2 = 0.68, sz = 10, t = 5.6, a = 0.82},
+            {x1 = 0.86, y1 = 0.40, x2 = 0.80, y2 = 0.24, sz = 18, t = 7.2, a = 0.87},
+            {x1 = 0.28, y1 = 0.34, x2 = 0.34, y2 = 0.20, sz = 12, t = 6.2, a = 0.86},
+            {x1 = 0.60, y1 = 0.22, x2 = 0.54, y2 = 0.12, sz = 9,  t = 5.4, a = 0.83},
         }
         for i, s in ipairs(specs) do
-            local mote = New("ImageLabel", {
-                Name = "Mote" .. i, BackgroundTransparency = 1,
+            local mote = New("Frame", {
+                Name = "Mote" .. i, BackgroundColor3 = MeizuLibrary.Accent,
+                BackgroundTransparency = s.a,
                 AnchorPoint = Vector2.new(0.5, 0.5),
                 Position = UDim2.fromScale(s.x1, s.y1),
                 Size = UDim2.fromOffset(s.sz, s.sz),
-                Image = "rbxassetid://6014261993", ImageColor3 = MeizuLibrary.Accent,
-                ImageTransparency = s.a, ZIndex = 1, Parent = BokehHolder,
+                BorderSizePixel = 0, ZIndex = 1, Parent = BokehHolder,
             })
-            RegisterAccent(mote, "ImageColor3", 1.2)
-            table.insert(BokehMotes, {Obj = mote, Spec = s})
+            New("UICorner", {CornerRadius = UDim.new(1, 0), Parent = mote})
+            RegisterAccent(mote, "BackgroundColor3", 1.2)
+            local mStroke = New("UIStroke", {Color = MeizuLibrary.Accent, Thickness = 1, Transparency = 0.88, Parent = mote})
+            RegisterAccent(mStroke, "Color", 1.3)
+            table.insert(BokehMotes, {Obj = mote, Stroke = mStroke, Spec = s})
         end
     end
 
-    -- Đường viền sáng phản chiếu 1px ở mép trên Main & Rail + vệt sáng quét chéo sang trọng
+    -- Đường viền sáng phản chiếu 1px ở mép trên Main & Rail (tránh phần bo góc 24px) + vệt sáng quét chéo
     local TopBevel = New("Frame", {
         Name = "TopBevel", BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-        BackgroundTransparency = 0.45, Position = UDim2.new(0.08, 0, 0, 0),
-        Size = UDim2.new(0.84, 0, 0, 1), BorderSizePixel = 0, ZIndex = 14, Parent = Main,
+        BackgroundTransparency = 0.45, Position = UDim2.new(0, 28, 0, 0),
+        Size = UDim2.new(1, -56, 0, 1), BorderSizePixel = 0, ZIndex = 14, Parent = Main,
     })
     New("UIGradient", {
         Transparency = NumberSequence.new({
@@ -3107,8 +3127,8 @@ MeizuLibrary.CreateWindow = function(a, b)
     })
     local RailTopBevel = New("Frame", {
         Name = "RailTopBevel", BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-        BackgroundTransparency = 0.55, Position = UDim2.new(0.12, 0, 0, 0),
-        Size = UDim2.new(0.76, 0, 0, 1), BorderSizePixel = 0, ZIndex = 8, Parent = Rail,
+        BackgroundTransparency = 0.52, Position = UDim2.new(0, 26, 0, 0),
+        Size = UDim2.new(1, -52, 0, 1), BorderSizePixel = 0, ZIndex = 8, Parent = Rail,
     })
     New("UIGradient", {
         Transparency = NumberSequence.new({
@@ -3118,28 +3138,97 @@ MeizuLibrary.CreateWindow = function(a, b)
         }),
         Parent = RailTopBevel,
     })
-    local RailGlow = New("ImageLabel", {
-        Name = "RailGlow", BackgroundTransparency = 1,
-        AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, 20),
-        Size = UDim2.new(1.5, 0, 0, 140),
-        Image = "rbxassetid://6014261993", ImageColor3 = MeizuLibrary.Accent,
-        ImageTransparency = 0.86, ZIndex = 1, Parent = Rail,
+    local RailGlow = New("Frame", {
+        Name = "RailGlow", BackgroundColor3 = MeizuLibrary.Accent,
+        BackgroundTransparency = 0, Size = UDim2.fromScale(1, 1),
+        BorderSizePixel = 0, ZIndex = 1, Parent = Rail,
     })
-    RegisterAccent(RailGlow, "ImageColor3")
+    RegisterAccent(RailGlow, "BackgroundColor3")
+    local RailGlowGrad = New("UIGradient", {
+        Rotation = 270,
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.84),
+            NumberSequenceKeypoint.new(0.32, 0.96),
+            NumberSequenceKeypoint.new(0.65, 1),
+            NumberSequenceKeypoint.new(1, 1),
+        }),
+        Parent = RailGlow,
+    })
 
     local SweepGlint = New("Frame", {
         Name = "SweepGlint", BackgroundColor3 = Color3.fromRGB(255, 255, 255),
         AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(-0.35, 0, 0.5, 0),
-        Size = UDim2.new(0.24, 0, 1.85, 0), Rotation = 24,
+        Size = UDim2.new(0.22, 0, 1.85, 0), Rotation = 24,
         BorderSizePixel = 0, Visible = false, ZIndex = 13, Parent = Main,
     })
     New("UIGradient", {
         Transparency = NumberSequence.new({
             NumberSequenceKeypoint.new(0, 1),
-            NumberSequenceKeypoint.new(0.5, 0.91),
+            NumberSequenceKeypoint.new(0.5, 0.92),
             NumberSequenceKeypoint.new(1, 1),
         }),
         Parent = SweepGlint,
+    })
+
+    --// ======================== CONTENT AREA ========================
+    local ContentArea = New("Frame", {
+        Name = "ContentArea", BackgroundTransparency = 1,
+        Position = UDim2.new(0, 0, 0, 0), Size = UDim2.fromScale(1, 1),
+        BorderSizePixel = 0, ZIndex = 2, Parent = Main,
+    })
+
+    -- Vùng chứa các trang: bắt đầu NGAY DƯỚI header nên nội dung cuộn không bao giờ đè lên header
+    local PagesHolder = New("Frame", {
+        Name = "Pages", BackgroundTransparency = 1,
+        Position = UDim2.new(0, 0, 0, HEADER_H), Size = UDim2.new(1, 0, 1, -HEADER_H),
+        ClipsDescendants = true, BorderSizePixel = 0, ZIndex = 1, Parent = ContentArea,
+    })
+
+    -- Nội dung mờ dần nhẹ khi trượt dưới header / xuống sát đáy (không tạo vệt cắt ngang nền aurora)
+    local FadeTop = New("Frame", {
+        Name = "FadeTop", BackgroundColor3 = T("Window"),
+        Position = UDim2.new(0, 0, 0, HEADER_H), Size = UDim2.new(1, 0, 0, 14),
+        BorderSizePixel = 0, ZIndex = 9, Parent = ContentArea,
+    })
+    Register(FadeTop, {BackgroundColor3 = "Window"})
+    local FadeTopGrad = New("UIGradient", {
+        Rotation = 90,
+        Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(1, 1)}),
+        Parent = FadeTop,
+    })
+    local FadeBottom = New("Frame", {
+        Name = "FadeBottom", BackgroundColor3 = T("Window"),
+        AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, 0), Size = UDim2.new(1, 0, 0, 14),
+        BorderSizePixel = 0, ZIndex = 9, Parent = ContentArea,
+    })
+    Register(FadeBottom, {BackgroundColor3 = "Window"})
+    New("UIGradient", {
+        Rotation = 90,
+        Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0.35)}),
+        Parent = FadeBottom,
+    })
+
+    -- HEADER: trong suốt hoàn toàn để nền aurora chảy liền mạch từ trên xuống dưới, tách vùng bằng đường kẻ mờ 1px
+    local Header = New("Frame", {
+        Name = "Header", BackgroundColor3 = T("Window"), BackgroundTransparency = 1,
+        Size = UDim2.new(1, 0, 0, HEADER_H), BorderSizePixel = 0,
+        ZIndex = 10, Parent = ContentArea,
+    })
+    Register(Header, {BackgroundColor3 = "Window"})
+    local HeaderDivider = New("Frame", {
+        Name = "HeaderDivider", BackgroundColor3 = T("Stroke"),
+        BackgroundTransparency = 0.65,
+        Position = UDim2.new(0, 22, 1, -1), Size = UDim2.new(1, -44, 0, 1),
+        BorderSizePixel = 0, ZIndex = 10, Parent = Header,
+    })
+    Register(HeaderDivider, {BackgroundColor3 = "Stroke"})
+    New("UIGradient", {
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.2),
+            NumberSequenceKeypoint.new(0.5, 0),
+            NumberSequenceKeypoint.new(1, 0.85),
+        }),
+        Parent = HeaderDivider,
     })
 
     local cineTweens = {}
@@ -3149,7 +3238,7 @@ MeizuLibrary.CreateWindow = function(a, b)
     end
     local function UpdateAuroraColor()
         local h, s, v = Color3.toHSV(MeizuLibrary.Accent)
-        AuroraBottom.ImageColor3 = Color3.fromHSV((h - 0.12) % 1, math.min(1, s * 0.95), v)
+        AuroraBottom.BackgroundColor3 = Color3.fromHSV((h - 0.12) % 1, math.min(1, s * 0.95), v)
     end
     UpdateAuroraColor()
     OnAccentChange(UpdateAuroraColor)
@@ -3163,32 +3252,55 @@ MeizuLibrary.CreateWindow = function(a, b)
         RailTopBevel.Visible = on
         RailGlow.Visible = on
         BokehHolder.Visible = on and MeizuLibrary.AmbientParticles
+        Header.BackgroundTransparency = on and 1 or (MeizuLibrary.GlassWindow and math.min(1, MeizuLibrary.GlassSurfaceAlpha or GLASS_SURFACE_ALPHA) or 0)
+        FadeTopGrad.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, on and 0.55 or 0),
+            NumberSequenceKeypoint.new(1, 1),
+        })
 
-        local topT = 1 - (0.22 * power)
-        local botT = 1 - (0.16 * power)
-        AuroraTop.ImageTransparency = topT
-        AuroraBottom.ImageTransparency = botT
-        SilkOverlay.BackgroundTransparency = 1 - (0.07 * power)
-        RailGlow.ImageTransparency = 1 - (0.18 * power)
+        local topT = 1 - (0.24 * power)
+        local botT = 1 - (0.18 * power)
+        AuroraTopGrad.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, topT),
+            NumberSequenceKeypoint.new(0.36, 1 - (0.09 * power)),
+            NumberSequenceKeypoint.new(0.75, 1),
+            NumberSequenceKeypoint.new(1, 1),
+        })
+        AuroraBotGrad.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, botT),
+            NumberSequenceKeypoint.new(0.34, 1 - (0.06 * power)),
+            NumberSequenceKeypoint.new(0.7, 1),
+            NumberSequenceKeypoint.new(1, 1),
+        })
+        RailGlowGrad.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1 - (0.18 * power)),
+            NumberSequenceKeypoint.new(0.32, 1 - (0.05 * power)),
+            NumberSequenceKeypoint.new(0.65, 1),
+            NumberSequenceKeypoint.new(1, 1),
+        })
+        TopBevel.BackgroundTransparency = 1 - (0.58 * power)
+        GhostBrand.TextTransparency = 1 - (0.055 * power)
         for _, m in ipairs(BokehMotes) do
-            m.Obj.ImageTransparency = 1 - ((1 - m.Spec.a) * (0.5 + 0.7 * power))
+            local alpha = 1 - ((1 - m.Spec.a) * (0.45 + 0.65 * power))
+            m.Obj.BackgroundTransparency = alpha
+            m.Stroke.Transparency = math.min(0.98, alpha + 0.05)
         end
 
         StopBackdropLoops()
         if on and isOpen and not MeizuLibrary.Destroyed then
             local ok1, tw1 = pcall(function()
-                local t = TweenService:Create(AuroraTop, TweenInfo.new(4.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
-                    ImageTransparency = math.min(0.96, topT + 0.08),
-                    Position = UDim2.fromScale(0.80, 0.18),
+                local t = TweenService:Create(AuroraTopGrad, TweenInfo.new(5.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
+                    Rotation = 236,
+                    Offset = Vector2.new(-0.06, 0.04),
                 })
                 t:Play()
                 return t
             end)
             if ok1 and tw1 then table.insert(cineTweens, tw1) end
             local ok2, tw2 = pcall(function()
-                local t = TweenService:Create(AuroraBottom, TweenInfo.new(5.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true, 0.6), {
-                    ImageTransparency = math.min(0.97, botT + 0.06),
-                    Position = UDim2.fromScale(0.20, 0.85),
+                local t = TweenService:Create(AuroraBotGrad, TweenInfo.new(6.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true, 0.5), {
+                    Rotation = 54,
+                    Offset = Vector2.new(0.05, -0.04),
                 })
                 t:Play()
                 return t
@@ -3213,6 +3325,7 @@ MeizuLibrary.CreateWindow = function(a, b)
     MeizuLibrary._UpdateBackdrop = UpdateBackdrop
     OnPerfChange(function() UpdateBackdrop() end)
     MeizuLibrary:OnDestroy(StopBackdropLoops)
+    UpdateBackdrop()
 
     local sweepToken = 0
     local function PlayLightSweep()
@@ -3226,64 +3339,6 @@ MeizuLibrary.CreateWindow = function(a, b)
             if tok == sweepToken and SweepGlint.Parent then SweepGlint.Visible = false end
         end)
     end
-
-    --// ======================== CONTENT AREA ========================
-    local ContentArea = New("Frame", {
-        Name = "ContentArea", BackgroundTransparency = 1,
-        Position = UDim2.new(0, 0, 0, 0), Size = UDim2.fromScale(1, 1),
-        BorderSizePixel = 0, ZIndex = 2, Parent = Main,
-    })
-
-    -- Vùng chứa các trang: bắt đầu NGAY DƯỚI header nên nội dung cuộn không bao giờ đè lên header
-    local PagesHolder = New("Frame", {
-        Name = "Pages", BackgroundTransparency = 1,
-        Position = UDim2.new(0, 0, 0, HEADER_H), Size = UDim2.new(1, 0, 1, -HEADER_H),
-        ClipsDescendants = true, BorderSizePixel = 0, ZIndex = 1, Parent = ContentArea,
-    })
-
-    -- Nội dung mờ dần khi trượt lên dưới header / xuống sát đáy
-    local FadeTop = New("Frame", {
-        Name = "FadeTop", BackgroundColor3 = T("Window"),
-        Position = UDim2.new(0, 0, 0, HEADER_H), Size = UDim2.new(1, 0, 0, 18),
-        BorderSizePixel = 0, ZIndex = 9, Parent = ContentArea,
-    })
-    Register(FadeTop, {BackgroundColor3 = "Window"})
-    RegisterSurface(FadeTop)
-    New("UIGradient", {
-        Rotation = 90,
-        Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1)}),
-        Parent = FadeTop,
-    })
-    local FadeBottom = New("Frame", {
-        Name = "FadeBottom", BackgroundColor3 = T("Window"),
-        AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, 0), Size = UDim2.new(1, 0, 0, 14),
-        BorderSizePixel = 0, ZIndex = 9, Parent = ContentArea,
-    })
-    Register(FadeBottom, {BackgroundColor3 = "Window"})
-    RegisterSurface(FadeBottom)
-    New("UIGradient", {
-        Rotation = 90,
-        Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0)}),
-        Parent = FadeBottom,
-    })
-
-    -- HEADER: thanh tiêu đề — vùng trống để KÉO cửa sổ (trong suốt nhẹ để ánh sáng aurora chiếu xuyên qua)
-    local Header = New("Frame", {
-        Name = "Header", BackgroundColor3 = T("Window"), BackgroundTransparency = 0.28,
-        Size = UDim2.new(1, 0, 0, HEADER_H), BorderSizePixel = 0,
-        ZIndex = 10, Parent = ContentArea,
-    })
-    Register(Header, {BackgroundColor3 = "Window"})
-    local HeaderSurface = RegisterSurface(Header)
-    local _origUpdateBackdrop = UpdateBackdrop
-    UpdateBackdrop = function()
-        _origUpdateBackdrop()
-        if Header.Parent then
-            HeaderSurface.Base = (MeizuLibrary.CinematicBg and not MeizuLibrary.PerfMode) and 0.28 or 0
-            ApplySurface(HeaderSurface)
-        end
-    end
-    MeizuLibrary._UpdateBackdrop = UpdateBackdrop
 
     -- Tiêu đề: dòng nhỏ (SubTitle) + tiêu đề tab lớn; đổi tab thì tiêu đề trượt mượt kiểu điện ảnh + thanh gạch accent
     RUI.TitlePos = UDim2.new(0, 22, 0, 28)
@@ -3502,12 +3557,12 @@ MeizuLibrary.CreateWindow = function(a, b)
                 Card.MouseEnter:Connect(function()
                     hovering = true
                     Tween(Hover, 0.15, {BackgroundTransparency = 0.93})
-                    Tween(Stroke, 0.18, {Transparency = 0.15, Thickness = 1.4})
+                    Tween(Stroke, 0.18, {Transparency = 0.15, Thickness = 1.4, Color = Mix(T("Stroke"), MeizuLibrary.Accent, 0.45)})
                 end)
                 Card.MouseLeave:Connect(function()
                     hovering = false
                     Tween(Hover, 0.25, {BackgroundTransparency = 1})
-                    Tween(Stroke, 0.25, {Transparency = 0.45, Thickness = 1})
+                    Tween(Stroke, 0.25, {Transparency = 0.45, Thickness = 1, Color = T("Stroke")})
                 end)
                 Card.MouseButton1Down:Connect(function() Tween(Hover, 0.08, {BackgroundTransparency = 0.86}) end)
                 Card.MouseButton1Up:Connect(function() Tween(Hover, 0.15, {BackgroundTransparency = hovering and 0.93 or 1}) end)
@@ -5609,18 +5664,17 @@ MeizuLibrary.CreateWindow = function(a, b)
         if state then
             Root.Visible = true
             UpdateFit()
-            RailHolder.Position = UDim2.new(0, -18, 0, 0)
-            ContentHolder.Position = UDim2.new(0, RailW() + RAIL_GAP, 0, 14)
+            Pop.Position = UDim2.new(0.5, 0, 0.5, 16)
+            Tween(Pop, 0.52, {Position = UDim2.fromScale(0.5, 0.5)}, Enum.EasingStyle.Exponential)
             Tween(PopScale, 0.48, {Scale = 1}, Enum.EasingStyle.Exponential)
-            Tween(RailHolder, 0.55, {Position = UDim2.new(0, 0, 0, 0)}, Enum.EasingStyle.Exponential)
-            Tween(ContentHolder, 0.55, {Position = UDim2.new(0, RailW() + RAIL_GAP, 0, 0)}, Enum.EasingStyle.Exponential)
             Tween(Main, 0.34, {GroupTransparency = 0})
             Tween(Rail, 0.34, {GroupTransparency = 0})
-            Tween(Shadow, 0.45, {ImageTransparency = 0.46})
-            Tween(RailShadow, 0.45, {ImageTransparency = 0.46})
+            Tween(Shadow, 0.45, {ImageTransparency = 0.48})
+            Tween(RailShadow, 0.45, {ImageTransparency = 0.48})
             task.delay(0.12, PlayLightSweep)
         else
-            Tween(PopScale, 0.28, {Scale = 0.93}, Enum.EasingStyle.Quint)
+            Tween(Pop, 0.26, {Position = UDim2.new(0.5, 0, 0.5, 10)}, Enum.EasingStyle.Quint)
+            Tween(PopScale, 0.26, {Scale = 0.94}, Enum.EasingStyle.Quint)
             Tween(Main, 0.22, {GroupTransparency = 1})
             Tween(Rail, 0.22, {GroupTransparency = 1})
             Tween(Shadow, 0.22, {ImageTransparency = 1})
