@@ -1556,9 +1556,11 @@ end
 
 --// ============================ PHỐI CẢNH GIẢ 2D (SLAB) ============================
 -- GuiObject không có skew / perspective, nên thẻ "nghiêng 3D" của ảnh tham chiếu được dựng bằng nhiều dải dọc mỏng:
--- chiều cao mỗi dải đổi tuyến tính từ mép XA (thấp) sang mép GẦN (cao) => hình thang thật, bo góc, viền 1.5px.
+-- chiều cao mỗi dải đổi tuyến tính từ mép XA (thấp) sang mép GẦN (cao) => hình thang thật, bo góc.
+-- Roblox không khử răng cưa cho cạnh Frame, nên mỗi dải tự vẽ viền + làm mịn cạnh trên/dưới bằng UIGradient
+-- (dải chuyển 1px = độ phủ điểm ảnh), thay cho nét viền cứng bị bậc thang.
 -- Slab nằm DƯỚI Main / Rail (đã phẳng, vẫn bấm được bình thường), cùng màu nên nhìn liền một khối.
--- o = {W, H, Far = "left"|"right", Slope, Margin, Radius, Cap, Fill, Stroke, StrokeAlpha}
+-- o = {W, H, Far = "left"|"right", Slope, Margin, Radius, Cap, Fill, Stroke, StrokeAlpha, Open}
 function MeizuLibrary._BuildSlab(parent, o)
     local w = math.max(tonumber(o.W) or 100, 48)
     local h = math.max(tonumber(o.H) or 300, 120)
@@ -1567,67 +1569,73 @@ function MeizuLibrary._BuildSlab(parent, o)
     local hf = h + 2 * margin                                          -- chiều cao mép xa
     local hs = hf + 2 * conv                                           -- chiều cao mép gần
     local r = math.min(o.Radius or 14, w / 4, hf / 4)
-    local capPx = o.Cap or 1.5
+    local capPx = o.Cap or 1.25                                        -- độ dày viền (px)
     local farLeft = (o.Far == "left")
 
     local Group = New("CanvasGroup", {
         Name = "Slab", BackgroundTransparency = 1, BorderSizePixel = 0,
         AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.fromScale(1, hs / h), GroupTransparency = 1, ZIndex = 0, Parent = parent,
+        Size = UDim2.fromScale(1, hs / h), GroupTransparency = o.Open and 0 or 1, ZIndex = 0, Parent = parent,
     })
 
-    -- Ranh giới các dải: dày 2px ở hai đầu (để bo góc mịn), ~24px ở giữa
+    -- Ranh giới các dải: 2px ở hai đầu (bo góc mịn), ~8px ở giữa (bậc thang còn < 0.5px, gradient làm mịn nốt)
     local xs, x = {0}, 0
     while x < r do x = math.min(x + 2, r); xs[#xs + 1] = x end
-    local mid = math.max(1, math.floor((w - 2 * r) / 24 + 0.5))
+    local mid = math.max(1, math.floor((w - 2 * r) / 8 + 0.5))
     for i = 1, mid do xs[#xs + 1] = r + (w - 2 * r) * i / mid end
     x = w - r
     while x < w do x = math.min(x + 2, w); xs[#xs + 1] = x end
 
     local n = #xs - 1
-    local halves = {}
+    local strips = {}
     for j = 1, n do
         local xc = (xs[j] + xs[j + 1]) / 2
         local d = farLeft and (xc / w) or (1 - xc / w)               -- 0 ở mép xa, 1 ở mép gần
         local e = math.min(xc, w - xc)
         local cut = 0
         if e < r then cut = r - math.sqrt(math.max(0, r * r - (r - e) ^ 2)) end
-        halves[j] = math.max(2, hf / 2 + conv * d - cut)
-    end
-
-    local function mk(props) props.BorderSizePixel = 0; props.Parent = Group; return New("Frame", props) end
-    local fills, caps = {}, {}
-    for j = 1, n do
-        local px, pw, hh = xs[j] / w, (xs[j + 1] - xs[j]) / w, halves[j]
-        fills[#fills + 1] = RegisterSurface(mk({
-            Name = "F", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(px, 0, 0.5, 0),
-            Size = UDim2.new(pw, 1, 2 * hh / hs, 0), BackgroundColor3 = o.Fill, ZIndex = 1,
-        })).Object
-        if j == 1 or j == n then
-            caps[#caps + 1] = mk({                                    -- hai cạnh đứng: cả dải là viền
-                Name = "E", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(px, 0, 0.5, 0),
-                Size = UDim2.new(pw, 1, 2 * hh / hs, 0), BackgroundColor3 = o.Stroke, ZIndex = 2,
-            })
-        else
-            local step = math.max(math.abs(hh - (halves[j - 1] or hh)), math.abs((halves[j + 1] or hh) - hh))
-            local capH = math.min(capPx + step, r + capPx)            -- dốc càng gắt (góc bo) viền càng dày để liền nét
-            caps[#caps + 1] = mk({
-                Name = "T", AnchorPoint = Vector2.new(0, 0), Position = UDim2.new(px, 0, 0.5 - hh / hs, 0),
-                Size = UDim2.new(pw, 1, 0, capH), BackgroundColor3 = o.Stroke, ZIndex = 2,
-            })
-            caps[#caps + 1] = mk({
-                Name = "B", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(px, 0, 0.5 + hh / hs, 0),
-                Size = UDim2.new(pw, 1, 0, capH), BackgroundColor3 = o.Stroke, ZIndex = 2,
-            })
-        end
+        local hh = math.max(2, hf / 2 + conv * d - cut)              -- nửa chiều cao dải (px, số thực)
+        local K = 2 * math.ceil(hh) + 6                              -- khung dải (px nguyên, dư 3px mỗi bên cho dải chuyển)
+        local frame = New("Frame", {
+            Name = "S", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(xs[j] / w, 0, 0.5, 0),
+            Size = UDim2.new((xs[j + 1] - xs[j]) / w, 1, 0, K),
+            BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 1, Parent = Group,
+        })
+        RegisterSurface(frame)
+        local yt, yb = K / 2 - hh, K / 2 + hh                        -- cạnh trên / dưới trong khung (px)
+        local grad = New("UIGradient", {
+            Rotation = 90, Parent = frame,
+            Transparency = NumberSequence.new({                      -- 1px chuyển 0<->1 quanh cạnh = độ phủ điểm ảnh (khử răng cưa)
+                NumberSequenceKeypoint.new(0, 1),
+                NumberSequenceKeypoint.new((yt - 0.5) / K, 1),
+                NumberSequenceKeypoint.new((yt + 0.5) / K, 0),
+                NumberSequenceKeypoint.new((yb - 0.5) / K, 0),
+                NumberSequenceKeypoint.new((yb + 0.5) / K, 1),
+                NumberSequenceKeypoint.new(1, 1),
+            }),
+        })
+        strips[j] = {Grad = grad, K = K, Yt = yt, Yb = yb, Edge = (j == 1 or j == n or 2 * hh < 2 * capPx + 3)}
     end
 
     local slab = {Group = Group}
-    -- Viền đặc (đã pha sẵn với nền) để chỗ hai dải chồng nhau không lộ vạch đậm
+    -- Viền = màu stroke pha sẵn với nền (đặc), dày capPx ở sát cạnh rồi chuyển 1px sang màu nền
     function slab.SetColors(fillC, strokeC, alpha)
         local edgeC = Mix(fillC, strokeC, 1 - alpha)
-        for _, f in ipairs(fills) do f.BackgroundColor3 = fillC end
-        for _, c in ipairs(caps) do c.BackgroundColor3 = edgeC end
+        for _, st in ipairs(strips) do
+            if st.Edge then
+                st.Grad.Color = ColorSequence.new(edgeC)
+            else
+                local K = st.K
+                st.Grad.Color = ColorSequence.new({
+                    ColorSequenceKeypoint.new(0, edgeC),
+                    ColorSequenceKeypoint.new((st.Yt + capPx) / K, edgeC),
+                    ColorSequenceKeypoint.new((st.Yt + capPx + 1) / K, fillC),
+                    ColorSequenceKeypoint.new((st.Yb - capPx - 1) / K, fillC),
+                    ColorSequenceKeypoint.new((st.Yb - capPx) / K, edgeC),
+                    ColorSequenceKeypoint.new(1, edgeC),
+                })
+            end
+        end
     end
     slab.SetColors(o.Fill, o.Stroke, o.StrokeAlpha or 0.46)
     return slab
@@ -2642,6 +2650,7 @@ MeizuLibrary.CreateWindow = function(a, b)
         W, H = nw, nh
         Root.Size = UDim2.fromOffset(nw, nh)
         UpdateFit()
+        if TILT.Queue then TILT.Queue() end
     end
 
     -- Kích thước tối đa: vừa màn hình ở tỉ lệ người dùng chọn (cửa sổ không bị tự co nhỏ chữ)
@@ -2683,15 +2692,30 @@ MeizuLibrary.CreateWindow = function(a, b)
     -- Phối cảnh giả: hai slab hình thang nằm dưới Rail / Main, hai mép TRONG (sát khe) là mép xa -> chụm về tâm như ảnh.
     -- Viền UIStroke chữ nhật tắt đi vì slab đã tự vẽ viền theo hình thang.
     if TILT.Persp then
-        local slope = 1.0e-4 * TILT.Strength
-        TILT.RailSlab = MeizuLibrary._BuildSlab(RailHolder, {
-            W = RailW(), H = H, Far = "right", Slope = slope,
-            Fill = RailBg, Stroke = T("Stroke"), StrokeAlpha = select(3, RailColors()) and 1 or 0.3,
-        })
-        TILT.MainSlab = MeizuLibrary._BuildSlab(ContentHolder, {
-            W = W - RailW() - RAIL_GAP, H = H, Far = "left", Slope = slope,
-            Fill = T("Window"), Stroke = T("Stroke"), StrokeAlpha = 0.46,
-        })
+        -- Không thêm local mới (CreateWindow sát giới hạn 200): hàm dựng nằm trong bảng TILT
+        function TILT.Build()
+            if TILT.RailSlab then TILT.RailSlab.Group:Destroy() end
+            if TILT.MainSlab then TILT.MainSlab.Group:Destroy() end
+            local slope = 1.0e-4 * TILT.Strength
+            local _, _, lightRail = RailColors()
+            TILT.RailSlab = MeizuLibrary._BuildSlab(RailHolder, {
+                W = RailW(), H = H, Far = "right", Slope = slope, Open = isOpen,
+                Fill = RailBg, Stroke = T("Stroke"), StrokeAlpha = lightRail and 1 or 0.3,
+            })
+            TILT.MainSlab = MeizuLibrary._BuildSlab(ContentHolder, {
+                W = W - RailW() - RAIL_GAP, H = H, Far = "left", Slope = slope, Open = isOpen,
+                Fill = T("Window"), Stroke = T("Stroke"), StrokeAlpha = 0.46,
+            })
+        end
+        -- Đổi kích thước cửa sổ: dựng lại slab sau khi ngừng kéo ~0.15s (không dựng mỗi khung hình)
+        function TILT.Queue()
+            TILT.Ticket = (TILT.Ticket or 0) + 1
+            local ticket = TILT.Ticket
+            task.delay(0.15, function()
+                if TILT.Ticket == ticket and Root.Parent then TILT.Build() end
+            end)
+        end
+        TILT.Build()
         MainStroke.Enabled = false
         RUI.Stroke.Enabled = false
         OnThemeChange(function() TILT.MainSlab.SetColors(T("Window"), T("Stroke"), 0.46) end)
