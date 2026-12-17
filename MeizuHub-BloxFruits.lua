@@ -378,7 +378,7 @@ end)
 -- ===================== MEIZU LIBRARY (library cua ban) =====================
 -- URL library Meizu (ban da upload tai repo Nttp1721/rbl)
 local MEIZU_LIBRARY_URL =
-        "https://raw.githubusercontent.com/Nttp1721/rbl/refs/heads/main/meizulibrary1.lua"
+        "https://raw.githubusercontent.com/Nttp1721/rbl/refs/heads/main/lib.lua"
 -- URL cua CHINH file script nay (MeizuHub-BloxFruits.lua).
 -- Chi dung cho 1 tinh nang duy nhat: "Auto Load Script" (Settings tab).
 -- Khi tinh nang nay bat: sau khi teleport / hop server, executor se tu tai lai
