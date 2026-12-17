@@ -10,7 +10,7 @@
     This is a UI-only test. It does not automate gameplay or perform game actions.
 ]]
 
-local LIBRARY_URL = "https://raw.githubusercontent.com/Nttp1721/rbl/refs/heads/main/lib.lua"
+local LIBRARY_URL = "https://raw.githubusercontent.com/Nttp1721/rbl/refs/heads/main/Lib.lua"
 
 local function reportError(title, message)
     warn(("[Meizu Demo] %s\n%s"):format(title, tostring(message)))
