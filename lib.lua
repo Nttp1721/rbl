@@ -10,6 +10,9 @@
     ===========================================================================
     CHANGELOG v4.0 (Opposed Tilt Sign Fix)
       [Layout]     Sidebar uses positive Rotation; content panel uses negative Rotation, matching the reference image.
+      [Perspective] Fake-3D slabs: trapezoid panels built from thin strips converge toward the centre like the reference
+                    image (content stays flat and clickable). CreateWindow{Perspective = true | 0.5..2 | false,
+                    PerspectiveTilt = ±deg, RailTilt = deg, ContentTilt = deg}.
       [Brand]      Custom Neon M logo with purple-cyan glass gradient, orbital rim and open animation.
       [Motion]     Spring-like page transitions, subtle card lift/press, selected rail orb inspired by notched tabs.
       [Feedback]   Stacked toast deck with hover expansion, swipe-ready close controls and hover-paused expiry.
@@ -1551,6 +1554,85 @@ local function CreateScreenGui()
     return gui
 end
 
+--// ============================ PHỐI CẢNH GIẢ 2D (SLAB) ============================
+-- GuiObject không có skew / perspective, nên thẻ "nghiêng 3D" của ảnh tham chiếu được dựng bằng nhiều dải dọc mỏng:
+-- chiều cao mỗi dải đổi tuyến tính từ mép XA (thấp) sang mép GẦN (cao) => hình thang thật, bo góc, viền 1.5px.
+-- Slab nằm DƯỚI Main / Rail (đã phẳng, vẫn bấm được bình thường), cùng màu nên nhìn liền một khối.
+-- o = {W, H, Far = "left"|"right", Slope, Margin, Radius, Cap, Fill, Stroke, StrokeAlpha}
+function MeizuLibrary._BuildSlab(parent, o)
+    local w = math.max(tonumber(o.W) or 100, 48)
+    local h = math.max(tonumber(o.H) or 300, 120)
+    local margin = o.Margin or 8
+    local conv = math.clamp((o.Slope or 1e-4) * w, 0, 0.12) * h      -- px cao thêm ở MỖI đầu, từ mép xa tới mép gần
+    local hf = h + 2 * margin                                          -- chiều cao mép xa
+    local hs = hf + 2 * conv                                           -- chiều cao mép gần
+    local r = math.min(o.Radius or 14, w / 4, hf / 4)
+    local capPx = o.Cap or 1.5
+    local farLeft = (o.Far == "left")
+
+    local Group = New("CanvasGroup", {
+        Name = "Slab", BackgroundTransparency = 1, BorderSizePixel = 0,
+        AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.fromScale(1, hs / h), GroupTransparency = 1, ZIndex = 0, Parent = parent,
+    })
+
+    -- Ranh giới các dải: dày 2px ở hai đầu (để bo góc mịn), ~24px ở giữa
+    local xs, x = {0}, 0
+    while x < r do x = math.min(x + 2, r); xs[#xs + 1] = x end
+    local mid = math.max(1, math.floor((w - 2 * r) / 24 + 0.5))
+    for i = 1, mid do xs[#xs + 1] = r + (w - 2 * r) * i / mid end
+    x = w - r
+    while x < w do x = math.min(x + 2, w); xs[#xs + 1] = x end
+
+    local n = #xs - 1
+    local halves = {}
+    for j = 1, n do
+        local xc = (xs[j] + xs[j + 1]) / 2
+        local d = farLeft and (xc / w) or (1 - xc / w)               -- 0 ở mép xa, 1 ở mép gần
+        local e = math.min(xc, w - xc)
+        local cut = 0
+        if e < r then cut = r - math.sqrt(math.max(0, r * r - (r - e) ^ 2)) end
+        halves[j] = math.max(2, hf / 2 + conv * d - cut)
+    end
+
+    local function mk(props) props.BorderSizePixel = 0; props.Parent = Group; return New("Frame", props) end
+    local fills, caps = {}, {}
+    for j = 1, n do
+        local px, pw, hh = xs[j] / w, (xs[j + 1] - xs[j]) / w, halves[j]
+        fills[#fills + 1] = RegisterSurface(mk({
+            Name = "F", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(px, 0, 0.5, 0),
+            Size = UDim2.new(pw, 1, 2 * hh / hs, 0), BackgroundColor3 = o.Fill, ZIndex = 1,
+        })).Object
+        if j == 1 or j == n then
+            caps[#caps + 1] = mk({                                    -- hai cạnh đứng: cả dải là viền
+                Name = "E", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(px, 0, 0.5, 0),
+                Size = UDim2.new(pw, 1, 2 * hh / hs, 0), BackgroundColor3 = o.Stroke, ZIndex = 2,
+            })
+        else
+            local step = math.max(math.abs(hh - (halves[j - 1] or hh)), math.abs((halves[j + 1] or hh) - hh))
+            local capH = math.min(capPx + step, r + capPx)            -- dốc càng gắt (góc bo) viền càng dày để liền nét
+            caps[#caps + 1] = mk({
+                Name = "T", AnchorPoint = Vector2.new(0, 0), Position = UDim2.new(px, 0, 0.5 - hh / hs, 0),
+                Size = UDim2.new(pw, 1, 0, capH), BackgroundColor3 = o.Stroke, ZIndex = 2,
+            })
+            caps[#caps + 1] = mk({
+                Name = "B", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(px, 0, 0.5 + hh / hs, 0),
+                Size = UDim2.new(pw, 1, 0, capH), BackgroundColor3 = o.Stroke, ZIndex = 2,
+            })
+        end
+    end
+
+    local slab = {Group = Group}
+    -- Viền đặc (đã pha sẵn với nền) để chỗ hai dải chồng nhau không lộ vạch đậm
+    function slab.SetColors(fillC, strokeC, alpha)
+        local edgeC = Mix(fillC, strokeC, 1 - alpha)
+        for _, f in ipairs(fills) do f.BackgroundColor3 = fillC end
+        for _, c in ipairs(caps) do c.BackgroundColor3 = edgeC end
+    end
+    slab.SetColors(o.Fill, o.Stroke, o.StrokeAlpha or 0.46)
+    return slab
+end
+
 --// ============================ NOTIFICATIONS ============================
 local NOTIF_WIDTH = 300
 local NOTIF_MAX   = 5
@@ -2459,18 +2541,33 @@ MeizuLibrary.CreateWindow = function(a, b)
     -- Hai panel độc lập theo đúng chiều của bản preview ox_inventory:
     -- Sidebar trái nghiêng dương; panel nội dung nghiêng âm, hai panel đối nghịch đúng ảnh ox_inventory.
     -- Lưu ý: GuiObject chỉ hỗ trợ Rotation 2D quanh trục Z, không có rotateY/perspective 3D như CSS.
-    local TILT_ANGLE = (config.PerspectiveTilt == false) and 0 or (tonumber(config.PerspectiveTilt) or 1.35)
-    TILT_ANGLE = math.clamp(TILT_ANGLE, 0, 3)
+    -- PerspectiveTilt có DẤU: số dương = rail nghiêng +, nội dung nghiêng - (mặc định); số âm = đảo chiều cả hai.
+    -- Chỉnh riêng từng panel: RailTilt = độ, ContentTilt = độ (độ dương = quay theo chiều kim đồng hồ). false = phẳng.
+    -- Dùng 1 bảng TILT thay cho 1 local để không chạm giới hạn 200 local của CreateWindow.
+    local TILT = {}
+    do
+        local function pick(v, fallback)
+            if v == false then return 0 end
+            return math.clamp(tonumber(v) or fallback, -6, 6)
+        end
+        -- Perspective: true/nil = bật hình thang (mặc định) | số = độ mạnh (1 = chuẩn, 0.5 nhẹ, 2 gắt) | false = tắt, dùng xoay 2D cũ
+        TILT.Strength = (config.Perspective == false) and 0 or math.clamp(tonumber(config.Perspective) or 1, 0, 2.5)
+        TILT.Persp = TILT.Strength > 0
+        -- Ảnh tham chiếu gần như không xoay cả khối (đo được ~0°), nên khi phối cảnh bật thì roll mặc định = 0
+        local base = pick(config.PerspectiveTilt, TILT.Persp and 0 or 1.35)
+        TILT.Rail    = pick(config.RailTilt, base)
+        TILT.Content = pick(config.ContentTilt, -base)
+    end
     local RailHolder = New("Frame", {
         Name = "RailHolder", BackgroundTransparency = 1, BorderSizePixel = 0,
         AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, RailW() / 2, 0.5, 0),
-        Size = UDim2.new(0, RailW(), 1, 0), Rotation = TILT_ANGLE, Parent = Pop,
+        Size = UDim2.new(0, RailW(), 1, 0), Rotation = TILT.Rail, Parent = Pop,
     })
     local ContentHolder = New("Frame", {
         Name = "ContentHolder", BackgroundTransparency = 1, BorderSizePixel = 0,
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.new(0, RailW() + RAIL_GAP + (W - RailW() - RAIL_GAP) / 2, 0.5, 0),
-        Size = UDim2.new(1, -(RailW() + RAIL_GAP), 1, 0), Rotation = -TILT_ANGLE, Parent = Pop,
+        Size = UDim2.new(1, -(RailW() + RAIL_GAP), 1, 0), Rotation = TILT.Content, Parent = Pop,
     })
     local function MakeShadow(name, parent)
         return New("ImageLabel", {
@@ -2582,6 +2679,23 @@ MeizuLibrary.CreateWindow = function(a, b)
     New("UICorner", {CornerRadius = UDim.new(0, R.XL), Parent = Rail})
     RUI.Stroke = New("UIStroke", {Color = T("Stroke"), Thickness = 1, Transparency = 0.3, Parent = Rail})
     Register(RUI.Stroke, {Color = "Stroke"})
+
+    -- Phối cảnh giả: hai slab hình thang nằm dưới Rail / Main, hai mép TRONG (sát khe) là mép xa -> chụm về tâm như ảnh.
+    -- Viền UIStroke chữ nhật tắt đi vì slab đã tự vẽ viền theo hình thang.
+    if TILT.Persp then
+        local slope = 1.0e-4 * TILT.Strength
+        TILT.RailSlab = MeizuLibrary._BuildSlab(RailHolder, {
+            W = RailW(), H = H, Far = "right", Slope = slope,
+            Fill = RailBg, Stroke = T("Stroke"), StrokeAlpha = select(3, RailColors()) and 1 or 0.3,
+        })
+        TILT.MainSlab = MeizuLibrary._BuildSlab(ContentHolder, {
+            W = W - RailW() - RAIL_GAP, H = H, Far = "left", Slope = slope,
+            Fill = T("Window"), Stroke = T("Stroke"), StrokeAlpha = 0.46,
+        })
+        MainStroke.Enabled = false
+        RUI.Stroke.Enabled = false
+        OnThemeChange(function() TILT.MainSlab.SetColors(T("Window"), T("Stroke"), 0.46) end)
+    end
 
     -- Logo thương hiệu Neon M: dựng bằng UI primitives để không phụ thuộc asset ID bên ngoài.
     -- Gradient tím-cyan, viền kính, quỹ đạo sáng và intro pulse khi mở thư viện.
@@ -2857,6 +2971,7 @@ MeizuLibrary.CreateWindow = function(a, b)
         RailBg, RailFg, light = RailColors()
         Rail.BackgroundColor3 = RailBg
         RUI.Stroke.Transparency = light and 1 or 0.3
+        if TILT.RailSlab then TILT.RailSlab.SetColors(RailBg, T("Stroke"), light and 1 or 0.3) end
         TitleLabel.TextColor3 = RailFg
         RUI.TogBg.BackgroundColor3, RUI.TogFill.BackgroundColor3 = RailFg, RailFg
         for _, bar in ipairs(RUI.TogBars) do bar.BackgroundColor3 = RailFg end
@@ -5365,12 +5480,20 @@ MeizuLibrary.CreateWindow = function(a, b)
             Tween(PopScale, 0.4, {Scale = 1}, Enum.EasingStyle.Back)
             Tween(Main, 0.3, {GroupTransparency = 0})
             Tween(Rail, 0.3, {GroupTransparency = 0})
+            if TILT.MainSlab then
+                Tween(TILT.MainSlab.Group, 0.3, {GroupTransparency = 0})
+                Tween(TILT.RailSlab.Group, 0.3, {GroupTransparency = 0})
+            end
             Tween(Shadow, 0.4, {ImageTransparency = 0.5})
             Tween(RailShadow, 0.4, {ImageTransparency = 0.5})
         else
             Tween(PopScale, 0.25, {Scale = 0.92}, Enum.EasingStyle.Quad)
             Tween(Main, 0.2, {GroupTransparency = 1})
             Tween(Rail, 0.2, {GroupTransparency = 1})
+            if TILT.MainSlab then
+                Tween(TILT.MainSlab.Group, 0.2, {GroupTransparency = 1})
+                Tween(TILT.RailSlab.Group, 0.2, {GroupTransparency = 1})
+            end
             Tween(Shadow, 0.2, {ImageTransparency = 1})
             Tween(RailShadow, 0.2, {ImageTransparency = 1})
             task.delay(0.26, function()
